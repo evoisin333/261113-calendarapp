@@ -6,7 +6,7 @@
 // 3e : glisser-déposer (déplacer, changer la durée).
 // 3f : apparence (style C : pilules, bande semaine, menu calendriers, mois sans cases, zoom du mois).
 // 4  : appli installable (service worker) et lecture seule hors connexion.
-// L'onglet Remboursements est dans remboursements.js.
+// L'onglet Remboursements est dans remboursements.js, l'onglet Voyages dans voyages.js.
 
 const FUSEAU = "Europe/Brussels";
 // Vue jour : une colonne par calendrier (vue « ressources » de FullCalendar Premium, licence AGPLv3)
@@ -73,6 +73,7 @@ function effacerCopie() {
   try {
     localStorage.removeItem(CLE_COPIE);
     localStorage.removeItem("copieRemboursements");   // copie de l'onglet Remboursements
+    localStorage.removeItem("copieVoyages");          // copie de l'onglet Voyages
   } catch { /* rien à effacer */ }
 }
 function sessionGardee() { try { return localStorage.getItem(CLE_SESSION) !== null; } catch { return false; } }
@@ -239,6 +240,7 @@ function reprendreAvecSession() {
   chargerEvenements();
   ecouterTempsReel();
   if (typeof demarrerRemboursements === "function") demarrerRemboursements();
+  if (typeof demarrerVoyages === "function") demarrerVoyages();
 }
 
 function afficherConnexion() {
@@ -289,6 +291,7 @@ async function demarrerAppli() {
   if (horsLigne) appliquerLectureSeule();
   // Onglet Remboursements (remboursements.js) ; s'il n'est pas encore chargé, il démarre tout seul
   if (typeof demarrerRemboursements === "function") demarrerRemboursements();
+  if (typeof demarrerVoyages === "function") demarrerVoyages();   // onglet Voyages (voyages.js)
   if (sansSession) return;   // la suite quand le réseau revient (reprendreAvecSession)
   await chargerEvenements();
   ecouterTempsReel();
@@ -305,6 +308,7 @@ function arreterAppli() {
   horsLigne = false;
   bandeauHorsLigne.hidden = true;
   if (typeof arreterRemboursements === "function") arreterRemboursements();
+  if (typeof arreterVoyages === "function") arreterVoyages();
 }
 
 // Heure de départ de l'affichage en vue jour/semaine : 1 h avant maintenant
@@ -484,6 +488,7 @@ function appliquerLectureSeule() {
   bandeauHorsLigne.hidden = !horsLigne;
   document.getElementById("bouton-ajouter").classList.toggle("eteint", horsLigne);
   if (typeof majLectureSeuleSoins === "function") majLectureSeuleSoins();
+  if (typeof majLectureSeuleVoyages === "function") majLectureSeuleVoyages();
   if (!calendrier) return;
   calendrier.setOption("selectable", !horsLigne);
   calendrier.setOption("editable", !horsLigne);
@@ -496,6 +501,7 @@ window.addEventListener("online", () => {
   else {
     chargerEvenements();
     if (typeof chargerRemboursements === "function") chargerRemboursements();
+    if (typeof chargerVoyages === "function") chargerVoyages();
   }
 });
 
@@ -517,6 +523,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || !appliDemarree || sansSession) return;
   chargerEvenements();
   if (typeof chargerRemboursements === "function") chargerRemboursements();
+  if (typeof chargerVoyages === "function") chargerVoyages();
 });
 
 
@@ -1405,9 +1412,9 @@ function fusionnerNous() {
 }
 
 
-// ---------- Onglets (Calendrier, Remboursements…) ----------
+// ---------- Onglets (Calendrier, Remboursements, Voyages) ----------
 // Le dernier onglet ouvert est gardé sur le téléphone.
-const ONGLETS = ["calendrier", "remboursements"];
+const ONGLETS = ["calendrier", "remboursements", "voyages"];
 const boutonsOnglets = document.querySelectorAll(".barre-onglets button");
 
 function afficherOnglet(nom) {
@@ -1420,6 +1427,8 @@ function afficherOnglet(nom) {
   ecrireReglage("onglet", nom);
   // Retour au calendrier : FullCalendar se redessine à la bonne taille, on refusionne les blocs « Nous »
   if (nom === "calendrier") setTimeout(fusionnerNous, 150);
+  // Onglet Voyages : les cartes reprennent leur taille une fois visibles
+  if (nom === "voyages" && typeof quandOngletVoyages === "function") quandOngletVoyages();
 }
 for (const bouton of boutonsOnglets) {
   bouton.addEventListener("click", () => afficherOnglet(bouton.dataset.onglet));

@@ -134,6 +134,42 @@ Pour chaque choix : la raison, l'alternative écartée et la limite que ça indu
 - **Pas d'âge affiché** (pas d'année de naissance) et **pas dans l'abonnement du Calendrier de l'iPhone** (choix d'Emma).
 - **Né un 29 février : affiché le dernier jour de février** (le 28 les années non bissextiles), avec la règle `FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1`.
 
+## Voyages : les maquettes (16/12/2026) ✅
+
+- **Onglet Voyages : souvenirs et préparation au même endroit.** Une carte avec nos voyages, puis pour chaque voyage ses lieux, les trajets entre eux et les photos ; pour un voyage à venir, les réservations, le budget, les lieux « à voir » et le programme du jour. 10 écrans validés sur maquette.
+- 🗺️ **Carte : Leaflet + tuiles OpenStreetMap.** Raison : gratuit et sans clé. Alternative écartée : Google Maps intégré dans l'appli (clé et facturation). Limite : pas de carte hors connexion, et la mention « © OpenStreetMap » est obligatoire.
+- 🔎 **Recherche de lieux : Nominatim, en appuyant sur « Chercher ».** Alternative écartée : la recherche au fil de la frappe (interdite par Nominatim). Limite : une recherche par seconde au maximum ; sinon on place le lieu par appui long sur la carte.
+- 📍 **Lieux placés à la main.** Raison : l'iPhone retire la position GPS des photos quand on les envoie.
+- 🧭 **Programme du jour : un lien Google Maps par moment (Matin, Après-midi…), chacun avec son mode de déplacement, sans point de départ** (donc depuis notre position). Alternative écartée : l'API Google Directions (clé payante). Limite : au-delà de 5 arrêts, le moment est coupé en « Partie 1 », « Partie 2 »… ; comportement à vérifier sur iPhone et sur Android.
+- 📖 **Bouton « Résumé Wikipédia »** pour préremplir la description d'un point à voir, avec le lien vers l'article (crédit). Le texte reste modifiable.
+
+## Voyages : la base (16/12/2026) ✅
+
+- 🧳 **10 tables** (`sql/08_voyages.sql`) : voyages, taux de change, lieux, photos, points à voir, moments, arrêts, réservations, pièces jointes, autres dépenses. Toutes réservées aux membres par la RLS, testées avec les 3 comptes ✅.
+- 🕒 **Heures des réservations : heure locale de l'endroit, sans fuseau.** Raison : on voit la même heure que sur le bon de réservation. Alternative écartée : le stockage en UTC (il faudrait connaître le fuseau de chaque lieu). Limite : ces heures ne peuvent pas aller telles quelles dans le calendrier.
+- 💱 **Devises : un taux saisi une fois par devise et par voyage** (ex. 1 € = 10,9 MAD), l'appli calcule le ≈ €. Alternative écartée : le taux automatique de la Banque centrale européenne (un service extérieur en plus). Limite : si on change le taux, tous les ≈ € du voyage changent.
+- 👛 **Payé par : Emma, Mattia ou vide pour Commun.**
+- 🔒 **La base refuse les incohérences** : un arrêt du programme pris dans un autre lieu, une réservation rattachée au lieu d'un autre voyage, une fin avant le début. Supprimer un lieu garde ses réservations (sans lieu) ; supprimer un voyage efface tout ce qu'il contient.
+- 🔗 **Seuls les liens `http(s)://` sont acceptés.** Raison : bloquer les faux liens qui lanceraient du code au clic.
+- 🗂️ **Fichiers dans un espace privé `voyages`**, un dossier par voyage, 5 Mo maximum par fichier (PDF, JPEG, PNG), ajout seulement dans le dossier d'un voyage qui existe. Limite : la base n'efface pas les fichiers, c'est l'appli qui les supprime d'abord.
+- 🖼️ **Photos en 2048 px + une miniature.** Raison : belles à voir sur le téléphone. Limite : environ 600 à 800 Ko par photo, donc un peu plus de 1 000 photos dans le 1 Go gratuit (partagé avec les documents de remboursement).
+
+## Voyages : l'onglet (16/12/2026)
+
+- **Fichier à part `voyages.js`**, enfermé dans une fonction : aucun nom ne peut entrer en conflit avec `app.js` ou `remboursements.js`. Branché comme les remboursements (démarrage, déconnexion, hors connexion, temps réel).
+- **4 écrans** : l'accueil (carte de tous les voyages + liste), un voyage (Lieux / Réservations / Budget), un lieu (à voir, photos), le programme du jour. Le bouton retour d'Android et le bouton « ‹ » remontent d'un écran.
+- **Chargement : chaque table lue en entier, puis tout rechargé à chaque changement** (comme le calendrier). Raison : simple et sûr à deux. Limite : un peu plus de données échangées.
+- 🗺️ **Leaflet 1.9.4 figé avec ses empreintes**, tuiles OpenStreetMap. Épingles numérotées de la couleur du voyage, trajet en pointillés. Toucher la carte d'un formulaire place l'épingle (plus simple que l'appui long, qui marche aussi).
+- 🎨 **6 couleurs de voyage**, toutes lisibles avec un chiffre blanc (contraste ≥ 4,5). La couleur turquoise de la maquette a été écartée (pas assez lisible).
+- 🧭 **Programme du jour : 4 arrêts maximum par lien Google Maps** (et non 5 comme sur la maquette). Raison : la doc officielle de Google limite à 3 étapes + la destination dans un navigateur de téléphone. En transports en commun, un lien par arrêt (Google Maps ne fait pas d'itinéraire à plusieurs arrêts en transports, à vérifier sur vos téléphones). Arrêts remis dans l'ordre avec ↑ ↓ au lieu du glisser de la maquette. Raison : fiable sur iPhone comme sur Android.
+- 📖 **Résumé Wikipédia** : l'API officielle de Wikipédia (Action API). Alternative écartée : l'ancienne API « page/summary », que Wikimedia est en train de retirer. Le texte s'ajoute au début de la description, et le titre de l'article trouvé est affiché pour vérifier.
+- 🖼️ **Photos réduites dans le téléphone** (2048 px + miniature 480 px) avant l'envoi. Liens d'affichage valables 1 h, gardés en mémoire. Visionneuse plein écran (glisser pour changer de photo).
+- 📎 **Pièces jointes ajoutées après l'enregistrement de la réservation** (comme les documents de remboursement). Liens préparés à l'avance : sur iPhone, ouvrir un onglet doit suivre directement le toucher.
+- 📋 **Toucher un code de réservation le copie.**
+- 🔗 **Liens cliquables seulement s'ils commencent par `http(s)://`**, vérifié dans l'appli et dans la base.
+- 📴 **Hors connexion : lecture seule**, avec une copie des textes sur le téléphone (effacée à la déconnexion). Photos, pièces jointes et fond de carte indisponibles sans réseau.
+- 🧪 **Testé ici** dans Chrome à la taille d'un iPhone, avec une fausse base : création, recherche, Wikipédia, programme, réservation, photos, suppression, hors connexion. Reste à tester sur vos deux téléphones (surtout les liens Google Maps).
+
 ## Idées pour la v2 💡
 
 - **Widget** : impossible pour une appli web (ni iPhone ni Android) ; avec l'abonnement `.ics`, le widget du Calendrier Apple afficherait nos événements. Alternative écartée : appli native (compte développeur Apple payant).

@@ -496,3 +496,218 @@ dialog.feuille[open] { display: flex; }
 
 /* Fenêtre d'action groupée */
 #fenetre-action .boutons-formulaire .bouton-clair { font-weight: 700; }
+
+
+/* ---------- Onglet Voyages ---------- */
+.ecran-voyages { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ecran-voyages[hidden] { display: none; }
+/* Le contenu de chaque écran défile ; la barre du haut et la barre d'onglets restent en place */
+.defile { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 24px; }
+.sous-titre { margin: 4px 20px 0; color: var(--discret); font-size: 15px; }
+.sous-titre:empty { display: none; }
+.titre-section { margin: 18px 20px 8px; font-size: 20px; font-weight: 800; }
+.bouton-retour { align-items: center; gap: 2px; height: 52px; padding: 0 16px 0 10px; border-radius: 999px; color: var(--texte); font-size: 15px; font-weight: 600; }
+.bouton-retour span { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titre-voyage::before {   /* petite pastille de la couleur du voyage */
+  content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 10px; border-radius: 50%;
+  background: var(--couleur); vertical-align: middle;
+}
+.sous-onglets { width: fit-content; margin: 14px auto 0; box-shadow: none; }
+
+/* Cartes (Leaflet) : arrondies, et sous les fenêtres et messages de l'appli */
+.carte-voyages { height: 250px; margin: 12px 14px 0; border-radius: 18px; overflow: hidden; background: #E5E3DF; isolation: isolate; }
+.carte-formulaire { height: 220px; border-radius: 14px; overflow: hidden; background: #E5E3DF; isolation: isolate; }
+.leaflet-container { font-family: inherit; }
+.epingle-v { background: none; border: 0; }
+.pastille-carte {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 28px; height: 28px; border-radius: 50%; border: 2px solid #FFFFFF;
+  color: #FFFFFF; font-size: 13px; font-weight: 800; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.pastille-carte.etoile { font-size: 14px; }
+
+/* Accueil : liste des voyages */
+.liste-voyages { display: flex; flex-direction: column; gap: 10px; padding: 0 14px; }
+.liste-voyages .titre-section { margin-left: 6px; }
+.carte-voyage, .ligne-lieu, .ouvrir-point, .ligne-depense, .resultat-lieu {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 16px;
+  background: var(--carte); color: var(--texte); text-align: left;
+}
+.couverture { flex: none; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; opacity: 0.9; }
+.couverture img { width: 100%; height: 100%; object-fit: cover; }
+.texte-carte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.texte-carte strong { font-size: 17px; overflow-wrap: anywhere; }
+.detail { display: block; color: var(--discret); font-size: 13px; font-weight: 400; }
+.deux-lignes { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; vertical-align: middle; }
+.badge.a-venir { background: #DCE9F7; color: #1F4E79; }
+.badge.en-cours { background: #DDF1E3; color: #1E5B33; }
+
+/* Un voyage : lieux et trajets */
+.liste-lieux { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 0; }
+.trajet { margin: 0 0 0 26px; padding: 2px 0 2px 18px; border-left: 2px dashed var(--separateur); color: var(--discret); font-size: 14px; }
+.partie-voyage { display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 0; }
+.resume-ligne { margin: 0 4px; color: var(--discret); font-size: 14px; font-weight: 600; }
+
+/* Réservations */
+.carte-resa {
+  display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 12px 14px; border: 0; border-radius: 16px;
+  background: var(--carte); color: var(--texte); text-align: left;
+}
+.haut-resa { display: flex; justify-content: space-between; gap: 10px; }
+.haut-resa strong { font-size: 16px; overflow-wrap: anywhere; }
+.prix { flex: none; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bas-resa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.code-resa {
+  padding: 3px 9px; border-radius: 8px; background: var(--champ); font: 700 14px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.5px; cursor: pointer;
+}
+.etat-paye { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.etat-paye.paye { background: #DDF1E3; color: #1E5B33; }
+.etat-paye.a-payer { background: #FBE3CF; color: #8A4513; }
+
+/* Budget */
+.carte-budget {
+  display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px; border: 0; border-radius: 16px;
+  background: var(--carte); color: var(--texte); text-align: left;
+}
+.gros { font-size: 28px; font-weight: 800; }
+.barre-budget { display: block; height: 10px; border-radius: 999px; background: var(--champ); overflow: hidden; }
+.barre-budget span { display: block; height: 100%; border-radius: 999px; background: #4CAF7A; }
+.barre-budget span.depasse { background: var(--corail); }
+.grille-budget { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.grille-budget.trois { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.case-budget { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 16px; background: var(--carte); }
+.case-budget strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.case-budget.pastel { background: var(--couleur); color: var(--texte-pastel); }
+.case-budget.pastel .detail { color: var(--texte-pastel); opacity: 0.8; }
+.ligne-depense { border-radius: 0; }
+.groupe > .ligne-depense + .ligne-depense { border-top: 1px solid var(--separateur); }
+
+/* Sections (À voir, Photos, Taux, Dépenses) */
+.bloc-section { display: flex; flex-direction: column; gap: 8px; margin: 18px 14px 0; }
+.partie-voyage .bloc-section { margin: 8px 0 0; }
+.entete-section { display: flex; justify-content: space-between; align-items: center; }
+.entete-section h3 { margin: 0; font-size: 18px; }
+.entete-section .etiquette { margin: 0; }
+.entete-section .lien, .v-bouton-photo { align-self: center; font-size: 16px; font-weight: 600; cursor: pointer; }
+.lien.eteint { opacity: 0.35; }
+.note-lieu { margin: 8px 20px 0; font-size: 15px; white-space: pre-wrap; }
+.note-lieu:empty { display: none; }
+.bouton-large {
+  display: block; width: calc(100% - 28px); height: 48px; margin: 14px 14px 0; border: 0; border-radius: 14px;
+  background: var(--actif); color: var(--sur-actif); font-size: 16px; font-weight: 700;
+}
+
+/* À voir */
+.liste-a-voir { display: flex; flex-direction: column; gap: 6px; }
+.ligne-point { display: flex; align-items: center; gap: 8px; }
+.ouvrir-point { flex: 1; min-width: 0; }
+.coche-vu {
+  flex: none; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--separateur);
+  background: var(--carte); color: #FFFFFF; font-size: 18px; font-weight: 800;
+}
+.coche-vu[aria-pressed="true"] { background: #4CAF7A; border-color: #4CAF7A; }
+
+/* Photos : grille de miniatures et visionneuse */
+.grille-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.case-photo { aspect-ratio: 1; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--champ); }
+.case-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.visionneuse {
+  width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border-radius: 0;
+  background: #000000; color: #FFFFFF; display: none; flex-direction: column;
+}
+.visionneuse[open] { display: flex; }
+.visionneuse img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+.haut-visionneuse, .bas-visionneuse {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+}
+.bas-visionneuse { padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); }
+.bouton-sombre { min-width: 48px; height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: #FFFFFF22; color: #FFFFFF; font-size: 16px; font-weight: 600; }
+.bas-visionneuse .bouton-sombre { font-size: 26px; }
+.bouton-sombre.danger { color: #FF8A7A; }
+.bouton-sombre.danger.confirmer { background: var(--corail); color: #FFFFFF; }
+
+/* Programme du jour */
+.bande-jours { display: flex; gap: 8px; overflow-x: auto; padding: 12px 14px 4px; scrollbar-width: none; }
+.bande-jours::-webkit-scrollbar { display: none; }
+.jour {
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  width: 58px; height: 56px; border: 0; border-radius: 14px; background: var(--carte); color: var(--discret); font-size: 13px;
+}
+.jour strong { font-size: 18px; color: var(--texte); }
+.jour[aria-pressed="true"] { background: var(--actif); color: var(--sur-actif); }
+.jour[aria-pressed="true"] strong { color: var(--sur-actif); }
+.liste-moments { display: flex; flex-direction: column; gap: 12px; padding: 10px 14px 0; }
+.carte-moment { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 18px; background: var(--carte); }
+.entete-moment { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.nom-moment { padding: 4px 0; border: 0; background: none; color: var(--texte); font-size: 18px; font-weight: 800; text-align: left; }
+.modes { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--champ); }
+.mode { width: 38px; height: 34px; padding: 0; border: 0; border-radius: 999px; background: transparent; font-size: 17px; }
+.mode[aria-pressed="true"] { background: var(--actif); }
+.arrets { display: flex; flex-direction: column; }
+.ligne-arret { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.ligne-arret + .ligne-arret { border-top: 1px solid var(--separateur); }
+.nom-arret { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.petit { flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: var(--champ); color: var(--texte); font-size: 18px; }
+.ajout-arret { align-self: flex-start; padding: 6px 0; border: 0; background: none; color: var(--bleu); font-size: 15px; font-weight: 600; }
+.bouton-google {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 12px; border-radius: 14px;
+  background: var(--actif); color: var(--sur-actif); font-size: 15px; font-weight: 700; text-decoration: none; text-align: center;
+}
+.note-programme { margin: 14px 20px 0; text-align: center; font-size: 13px; }
+
+/* Formulaires des voyages : plein écran sur téléphone */
+.fenetre-pleine { overflow-y: auto; }
+@media (max-width: 520px) {
+  .fenetre-pleine { height: 100dvh; max-width: none; border-radius: 0; }
+}
+.formulaire .groupe > select { min-height: 48px; padding: 0 14px; border: 0; background: transparent; color: var(--texte); }
+.formulaire .ligne-champ select, .feuille .ligne-champ select {
+  flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--champ); color: var(--texte);
+}
+.feuille .ligne-champ input {
+  flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--champ); color: var(--texte);
+}
+.feuille .ligne-champ > span { width: 90px; }
+.champ-feuille { width: 100%; box-sizing: border-box; min-height: 48px; padding: 10px 14px; border: 0; background: transparent; font-size: 17px; }
+.etiquette { margin: 4px 2px -6px; color: var(--discret); font-size: 14px; font-weight: 600; }
+.formulaire .ligne-date-heure input[type="date"] { flex: 1 1 0; }
+.formulaire .ligne-date-heure input[type="time"] { flex: 0 0 104px; min-width: 0; height: 40px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--champ); color: var(--texte); }
+.formulaire .ligne-date-heure > span, .formulaire .ligne-prix > span { width: 64px; }
+.ligne-prix input:last-child { flex: 0 0 64px; text-transform: uppercase; text-align: center; }
+.recherche-lieu { display: flex; gap: 8px; }
+.recherche-lieu input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--carte); color: var(--texte); }
+.resultats-lieu { display: flex; flex-direction: column; gap: 6px; }
+.resultats-lieu:empty { display: none; }
+.resultat-lieu { flex-direction: column; align-items: flex-start; gap: 2px; }
+
+/* Puces à choix unique (transport, type, catégorie, mode) */
+.puces { display: flex; flex-wrap: wrap; gap: 6px; }
+.puces label {
+  display: inline-flex; align-items: center; height: 38px; padding: 0 12px; border-radius: 999px;
+  background: var(--carte); color: var(--texte); font-size: 15px; cursor: pointer;
+}
+.puces input { display: none; }
+.puces label:has(input:checked) { background: var(--actif); color: var(--sur-actif); font-weight: 700; }
+.puces-texte { display: flex; flex-wrap: wrap; gap: 6px; }
+.puce-texte { height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--champ); color: var(--texte); font-size: 14px; }
+.choix-trois { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.liste-choix .ligne-groupe { color: var(--texte); }
+.liste-choix > .note { padding: 14px; }
+
+/* Couleur d'un voyage : 6 ronds */
+.choix-couleurs { display: flex; justify-content: space-between; padding: 4px 6px; }
+.choix-couleurs label {
+  width: 40px; height: 40px; border-radius: 50%; background: var(--couleur); cursor: pointer;
+  box-shadow: inset 0 0 0 3px var(--fond);
+}
+.choix-couleurs input { display: none; }
+.choix-couleurs label:has(input:checked) { outline: 3px solid var(--couleur); outline-offset: 2px; }
+
+/* Pièces jointes d'une réservation */
+.liste-pieces:empty { display: none; }
+.ligne-piece { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; }
+.ligne-piece a { flex: 1; min-width: 0; color: var(--texte); text-decoration: none; overflow-wrap: anywhere; }
+.lien-externe { margin-top: -6px; font-size: 15px; font-weight: 600; text-decoration: none; }

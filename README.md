@@ -1,13 +1,14 @@
 # 🐱 Ensemble
 
 Une appli pour gérer la vie ensemble : gratuite, sans pub, sur iPhone et Android.
-Un onglet par besoin : 📅 Calendrier, 🩺 Remboursements (mutuelle et DKV), et d'autres à venir.
+Un onglet par besoin : 📅 Calendrier, 🩺 Remboursements (mutuelle et DKV), 🧳 Voyages (souvenirs et préparation).
 C'est une appli web installable (PWA), hébergée sur GitHub Pages, avec les données dans Supabase.
 
 ## 📁 Organisation du dépôt
 
 - `index.html`, `app.js`, `style.css` : l'appli et l'onglet Calendrier (pas d'outil de compilation, les fichiers sont publiés tels quels).
 - `remboursements.js` : l'onglet Remboursements (mutuelle et DKV). Un fichier par onglet.
+- `voyages.js` : l'onglet Voyages (carte, lieux, photos, à voir, programme du jour, réservations, budget).
 - `manifest.json`, `icones/` : la fiche d'identité de l'appli installée (nom, icône, couleurs). Les PNG sont fabriqués à partir de `icones/icone.svg` (et `icone-masquable.svg` pour les icônes rondes d'Android).
 - `sw.js` : le service worker, qui garde une copie des fichiers de l'appli sur le téléphone pour qu'elle s'ouvre sans réseau.
 - `config.js` : l'adresse du projet Supabase et la clé publique (publishable). **Jamais** de clé secrète ici.
@@ -22,6 +23,7 @@ C'est une appli web installable (PWA), hébergée sur GitHub Pages, avec les don
 - FullCalendar 7.1.5 (+ thème classic, langue fr, extension rrule 7.1.5)
 - FullCalendar Scheduler 7.1.5 (Premium, pour la vue jour en colonnes) : utilisé sous licence AGPLv3
 - rrule 2.8.1
+- Leaflet 1.9.4 (carte de l'onglet Voyages), empreintes calculées sur le paquet officiel npm
 
 Pour changer de version : changer le numéro **et** l'empreinte dans `index.html`, puis relancer `test/recurrence.html` sur les deux téléphones.
 
@@ -61,6 +63,7 @@ Pour changer de version : changer le numéro **et** l'empreinte dans `index.html
 - L'appli s'ouvre quand même, avec les derniers événements chargés (copie gardée sur le téléphone), en **lecture seule** : bandeau « Hors connexion », pas de création, de modification ni de glisser. La recherche marche.
 - Quand le réseau revient, tout se recharge tout seul.
 - La copie des événements est effacée à la déconnexion.
+- Onglet Voyages : les voyages, réservations (avec leurs codes), descriptions et programmes restent lisibles. Les photos, les pièces jointes et le fond de carte ne sont pas gardés sur le téléphone.
 
 ## 📅 Abonnement dans le Calendrier de l'iPhone
 
@@ -71,6 +74,15 @@ Pour changer de version : changer le numéro **et** l'empreinte dans `index.html
 - Contenu : à partir d'aujourd'hui ; tout pour Emma et Nous ; pour Mattia, seulement les créneaux (titre « Mattia », sans lieu ni notes).
 - Sens unique et lecture seule ; mise à jour quand l'iPhone (ou iCloud) le décide, pas en direct.
 - Lien qui a fuité : dans `05_flux_ics.sql`, lancer la ligne `update … set jeton = default`, puis se réabonner avec le nouveau lien (l'ancien ne renvoie plus rien).
+
+## 🧳 Onglet Voyages : services extérieurs (gratuits, sans clé)
+
+- **Carte : tuiles OpenStreetMap** (`tile.openstreetmap.org`). Mention « © OpenStreetMap » obligatoire (en bas de chaque carte). Usage léger seulement ; pas de carte hors connexion.
+- **Recherche de lieux : Nominatim** (OpenStreetMap). Seulement quand on touche « Chercher », 1 recherche par seconde au plus (règle de Nominatim). Le texte cherché est envoyé à OpenStreetMap.
+- **Résumé Wikipédia** : l'API officielle de Wikipédia en français (`fr.wikipedia.org/w/api.php`). Le nom du lieu est envoyé à Wikipédia. Texte sous licence CC BY-SA : le lien vers l'article est gardé comme source.
+- **Programme du jour : liens Google Maps** (`google.com/maps/dir/?api=1…`), sans clé. Rien n'est envoyé à Google tant qu'on ne touche pas le bouton. Sans point de départ : Google part de la position du téléphone. 4 arrêts maximum par lien (3 étapes + la destination, limite de Google Maps dans un navigateur de téléphone) ; en transports en commun, un lien par arrêt.
+- **Fichiers** : espace privé `voyages` (un dossier par voyage). Photos réduites à 2048 px + une miniature (≈ 600 à 800 Ko par photo) ; pièces jointes en PDF ou photo, 5 Mo maximum. Le 1 Go gratuit de Supabase est partagé avec les documents de remboursement : un peu plus de 1 000 photos.
+- **Heures des réservations** : heure locale de l'endroit (comme sur le bon), sans fuseau.
 
 ## 💡 Bon à savoir
 
