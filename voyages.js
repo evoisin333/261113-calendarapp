@@ -203,6 +203,15 @@ function positionAffichee(l) {
   return logement ? [logement.latitude, logement.longitude] : [l.latitude, l.longitude];
 }
 function iconeEtape(l, numero, couleur) { return numero === null ? iconeEmoji("🛏️") : icone(couleur, String(numero)); }
+// Étape d'où l'on part (et où l'on revient dormir) : la dernière étape avant, qui n'est pas une sortie
+function baseDe(l, lieux) {
+  const rang = lieux.findIndex((x) => x.id === l.id);
+  for (let i = rang - 1; i >= 0; i--) if (!lieux[i].sortie_journee) return lieux[i];
+  return null;
+}
+// Mode de transport en minuscules : « voiture », « à pied »…
+const nomTransport = (cle) => TRANSPORTS[cle].split(" ").slice(1).join(" ").toLowerCase();
+
 // Réservations à dessiner à part : pas le logement d'une étape « juste pour dormir » (déjà son 🛏️)
 function reservationsADessiner(reservations) {
   return reservations.filter((r) => !(r.type === "logement" && lieuDe(r.lieu_id)?.juste_dormir));
@@ -615,7 +624,13 @@ function afficherLieuxDuVoyage(v) {
   c.calque.clearLayers();
   const numeros = numerosDe(v.id);
   const points = lieux.map(positionAffichee);
-  if (points.length > 1) L.polyline(points, { color: v.couleur, weight: 3, dashArray: "6 8" }).addTo(c.calque);
+  // Le trajet relie les étapes où l'on avance ; une sortie à la journée est un aller-retour depuis sa base
+  const chaine = points.filter((_, i) => !lieux[i].sortie_journee);
+  if (chaine.length > 1) L.polyline(chaine, { color: v.couleur, weight: 3, dashArray: "6 8" }).addTo(c.calque);
+  lieux.forEach((l, i) => {
+    const base = l.sortie_journee ? baseDe(l, lieux) : null;
+    if (base) L.polyline([positionAffichee(base), points[i]], { color: v.couleur, weight: 2, dashArray: "2 6", opacity: 0.8 }).addTo(c.calque);
+  });
   lieux.forEach((l, i) => {
     // Les étapes restent au-dessus des icônes (logement, rando) quand elles se chevauchent
     const marque = L.marker(points[i], { icon: iconeEtape(l, numeros.get(l.id), v.couleur), title: l.nom, zIndexOffset: 1000 });
@@ -633,7 +648,12 @@ function afficherLieuxDuVoyage(v) {
   const elements = [];
   lieux.forEach((l, i) => {
     // Entre deux lieux : comment on a fait le trajet
-    if (i > 0 && l.transport_arrivee) elements.push(el("p", "trajet", TRANSPORTS[l.transport_arrivee]));
+    const base = l.sortie_journee ? baseDe(l, lieux) : null;
+    if (base) {
+      elements.push(el("p", "trajet", `↔ Aller-retour${l.transport_arrivee ? ` en ${nomTransport(l.transport_arrivee)}` : ""} depuis ${base.nom}`));
+    } else if (i > 0 && l.transport_arrivee) {
+      elements.push(el("p", "trajet", TRANSPORTS[l.transport_arrivee]));
+    }
     const ligne = bouton("ligne-lieu", null, () => allerA({ ecran: "lieu", lieuId: l.id }));
     const numero = numeros.get(l.id) === null ? el("span", "pastille-carte emoji", "🛏️") : el("span", "pastille-carte", String(numeros.get(l.id)));
     if (numeros.get(l.id) !== null) numero.style.background = v.couleur;
@@ -679,9 +699,11 @@ function afficherLieu() {
   $("v-retour-lieu-texte").textContent = v.titre;
   $("v-nom-lieu").textContent = l.nom;
   $("v-dates-lieu").textContent = periode(l.arrivee, l.depart);
-  const precedent = rang > 0 ? lieux[rang - 1] : null;
-  $("v-arrivee-lieu").textContent = l.transport_arrivee
-    ? `Arrivée en ${TRANSPORTS[l.transport_arrivee].split(" ").slice(1).join(" ").toLowerCase()}${precedent ? ` depuis ${precedent.nom}` : ""}` : "";
+  const base = baseDe(l, lieux);
+  const enTransport = l.transport_arrivee ? ` en ${nomTransport(l.transport_arrivee)}` : "";
+  $("v-arrivee-lieu").textContent = l.sortie_journee && base
+    ? `Sortie à la journée depuis ${base.nom}${enTransport}`
+    : (l.transport_arrivee ? `Arrivée${enTransport}${base ? ` depuis ${base.nom}` : ""}` : "");
   $("v-note-lieu").textContent = l.note ?? "";
 
   // Carte : le lieu et ses points à voir (étoiles)
@@ -1263,6 +1285,7 @@ function ouvrirLieu(l) {
   remplirPuces($("v-choix-transport"), "v-transport", [["", "Aucun"], ...Object.entries(TRANSPORTS)], l?.transport_arrivee ?? "");
   $("v-champ-note-lieu").value = l?.note ?? "";
   $("v-champ-juste-dormir").checked = Boolean(l?.juste_dormir);
+  $("v-champ-sortie").checked = Boolean(l?.sortie_journee);
   $("v-erreur-lieu").textContent = "";
   $("v-supprimer-lieu").hidden = !l;
   preparerSuppression($("v-supprimer-lieu"), "Supprimer le lieu");
@@ -1312,6 +1335,9 @@ function brancherRecherche(idChamp, idBouton, idZone, quandChoisi) {
   $(idBouton).addEventListener("click", chercher);
   $(idChamp).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); chercher(); } });
 }
+// « Juste pour dormir » et « Sortie à la journée » ne vont pas ensemble
+$("v-champ-juste-dormir").addEventListener("change", (e) => { if (e.target.checked) $("v-champ-sortie").checked = false; });
+$("v-champ-sortie").addEventListener("change", (e) => { if (e.target.checked) $("v-champ-juste-dormir").checked = false; });
 brancherRecherche("v-champ-recherche-lieu", "v-chercher-lieu", "v-resultats-lieu", (res) => {
   if (!$("v-champ-nom-lieu").value.trim()) $("v-champ-nom-lieu").value = res.nom.slice(0, 100);
   placerLieu({ lat: Number(res.lat), lng: Number(res.lon) }, 11);
@@ -1330,6 +1356,7 @@ $("v-enregistrer-lieu").addEventListener("click", async () => {
     nom, latitude: positionLieu.lat, longitude: positionLieu.lng, arrivee, depart,
     transport_arrivee: valeurPuces("v-transport") || null, note: $("v-champ-note-lieu").value.trim() || null,
     juste_dormir: $("v-champ-juste-dormir").checked,
+    sortie_journee: $("v-champ-sortie").checked,
   };
   const r = await ecrire(lieuEnCours
     ? client.from("lieux").update(champs).eq("id", lieuEnCours.id)

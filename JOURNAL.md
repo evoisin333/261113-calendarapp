@@ -187,6 +187,12 @@ Pour chaque choix : la raison, l'alternative écartée et la limite que ça indu
 - 🛏️ **Interrupteur « Juste pour dormir » dans la fiche d'un lieu** (`sql/10_lieux_dormir.sql`, colonne `juste_dormir`). L'étape s'affiche avec un lit au lieu d'un numéro, sur les cartes et dans la liste ; les autres étapes restent numérotées 1, 2, 3… sans trou, et le trajet en pointillés passe par le lit. Raison : l'appli ne peut pas deviner qu'une étape ne sert qu'à dormir. Alternative écartée : un réglage automatique (par ex. « une seule nuit »), qui se tromperait.
 - **Un seul lit par étape** : à l'endroit précis du logement s'il est placé sur la carte, sinon à la position de l'étape. Le logement de cette étape n'est pas dessiné une deuxième fois.
 
+## Voyages : sorties à la journée (17/12/2026)
+
+- ↔ **Interrupteur « Sortie à la journée » dans la fiche d'un lieu** (`sql/11_sorties_journee.sql`, colonne `sortie_journee`). L'étape garde son numéro, mais le trajet du voyage ne passe plus par elle : la carte trace un aller-retour en petits pointillés depuis sa base (la dernière étape avant qui n'est pas une sortie, en général le logement). Dans la liste : « ↔ Aller-retour en voiture depuis Pianello ». Raison : on revenait dormir chaque soir au même hôtel. Alternative écartée : rattacher les randos directement au logement (on perdait les départs de rando comme étapes).
+- **Une étape ne peut pas être à la fois « juste pour dormir » et « sortie à la journée »** (règle dans la base, et cocher l'une décoche l'autre).
+- **« Arrivée depuis… »** d'une étape compte depuis sa base : les sorties à la journée sont ignorées.
+
 ## Idées pour la v2 💡
 
 - **Widget** : impossible pour une appli web (ni iPhone ni Android) ; avec l'abonnement `.ics`, le widget du Calendrier Apple afficherait nos événements. Alternative écartée : appli native (compte développeur Apple payant).
