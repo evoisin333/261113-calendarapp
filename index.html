@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
   <!-- ?v=… : numéro de version, à changer à chaque mise à jour (sinon le téléphone garde l'ancien fichier) -->
-  <link rel="stylesheet" href="style.css?v=2026-12-17-v6">
+  <link rel="stylesheet" href="style.css?v=2026-12-17-v7">
 </head>
 <body>
 
@@ -125,6 +125,18 @@
           <div id="v-carte-accueil" class="carte-voyages"></div>
           <p id="v-erreur" class="erreur"></p>
           <div id="v-liste-voyages" class="liste-voyages"></div>
+          <button id="v-bouton-stats" class="bouton-large bouton-secondaire">📊 Statistiques</button>
+        </div>
+      </div>
+
+      <!-- 5. Statistiques -->
+      <div id="v-stats" class="ecran-voyages" hidden>
+        <header class="barre-haut">
+          <button class="pilule bouton-retour" data-v-retour><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Voyages</span></button>
+        </header>
+        <div class="defile">
+          <h1 class="titre-onglet">Statistiques</h1>
+          <div id="v-contenu-stats" class="partie-voyage"></div>
         </div>
       </div>
 
@@ -140,17 +152,30 @@
         <div class="defile">
           <h1 id="v-titre-voyage" class="titre-onglet titre-voyage"></h1>
           <p id="v-dates-voyage" class="sous-titre"></p>
-          <div class="pilule choix-vue sous-onglets">
+          <!-- Sous-onglets : une bande qu'on fait glisser du doigt -->
+          <div class="pilule choix-vue sous-onglets bande-onglets">
             <button data-v-partie="lieux" aria-pressed="true">Lieux</button>
-            <button data-v-partie="reservations">Réservations</button>
+            <button data-v-partie="carnet">Carnet</button>
+            <button data-v-partie="valise">Valise</button>
+            <button data-v-partie="reservations">Résas</button>
             <button data-v-partie="budget">Budget</button>
           </div>
           <div id="v-partie-lieux">
             <div id="v-carte-voyage" class="carte-voyages"></div>
+            <!-- Ligne du temps : glisser pour voir chaque jour -->
+            <div id="v-ligne-temps" class="ligne-temps" hidden>
+              <button id="v-jour-precedent" class="petit" aria-label="Jour précédent">‹</button>
+              <input type="range" id="v-curseur-jour" min="0" max="1" step="1" value="0" aria-label="Jour du voyage">
+              <button id="v-jour-suivant" class="petit" aria-label="Jour suivant">›</button>
+            </div>
+            <p id="v-libelle-jour" class="libelle-jour"></p>
             <div id="v-liste-lieux" class="liste-lieux"></div>
           </div>
+          <div id="v-partie-carnet" class="partie-voyage" hidden></div>
+          <div id="v-partie-valise" class="partie-voyage" hidden></div>
           <div id="v-partie-reservations" class="partie-voyage" hidden></div>
           <div id="v-partie-budget" class="partie-voyage" hidden></div>
+          <button id="v-bouton-imprimer" class="bouton-large bouton-secondaire">🖨️ Carnet à imprimer</button>
         </div>
       </div>
 
@@ -181,6 +206,7 @@
               <h3 id="v-titre-a-voir">À voir</h3>
               <button id="v-ajouter-point" class="lien">Ajouter</button>
             </div>
+            <div id="v-filtres-a-voir" class="puces-texte" hidden></div>
             <div id="v-liste-a-voir" class="liste-a-voir"></div>
           </div>
           <div class="bloc-section">
@@ -524,6 +550,7 @@
       <div class="groupe">
         <input id="v-champ-nom-point" placeholder="Nom (ex. Jardin Majorelle)" maxlength="120" autocomplete="off" aria-label="Nom">
       </div>
+      <div id="v-choix-categorie-point" class="puces"></div>
       <div class="entete-section">
         <p class="etiquette">Description</p>
         <button type="button" id="v-bouton-wikipedia" class="lien">Résumé Wikipédia</button>
@@ -618,6 +645,8 @@
       </div>
       <p class="etiquette">Payé par</p>
       <div id="v-choix-paye-par" class="choix-calendrier choix-trois"></div>
+      <p class="etiquette">Pour</p>
+      <div id="v-choix-pour-resa" class="choix-calendrier choix-trois"></div>
       <div class="groupe">
         <textarea id="v-champ-notes-resa" placeholder="Notes (facultatif)" maxlength="2000" rows="2" aria-label="Notes"></textarea>
       </div>
@@ -656,6 +685,8 @@
       </div>
       <p class="etiquette">Payé par</p>
       <div id="v-choix-paye-par-depense" class="choix-calendrier choix-trois"></div>
+      <p class="etiquette">Pour</p>
+      <div id="v-choix-pour-depense" class="choix-calendrier choix-trois"></div>
       <p id="v-erreur-depense" class="erreur"></p>
       <button type="button" id="v-supprimer-depense" class="danger-large">Supprimer</button>
     </form>
@@ -712,6 +743,83 @@
     </form>
   </dialog>
 
+  <!-- Valise : un objet -->
+  <dialog id="v-fenetre-objet" class="feuille">
+    <div class="entete-feuille">
+      <h2 id="v-titre-fenetre-objet">Objet</h2>
+      <button type="button" class="discret" data-v-fermer>Annuler</button>
+    </div>
+    <div class="groupe">
+      <input id="v-champ-nom-objet" class="champ-feuille" placeholder="Nom (ex. Maillot de bain)" maxlength="80" autocomplete="off" aria-label="Nom de l'objet">
+    </div>
+    <div id="v-choix-rubrique" class="puces"></div>
+    <p class="etiquette">À qui</p>
+    <div id="v-choix-a-qui" class="choix-calendrier choix-trois"></div>
+    <p id="v-erreur-objet" class="erreur"></p>
+    <div class="boutons-formulaire">
+      <button type="button" id="v-supprimer-objet" class="danger">Supprimer</button>
+      <button type="button" id="v-enregistrer-objet" class="bouton-clair">Enregistrer</button>
+    </div>
+  </dialog>
+
+  <!-- Valise : ajouter depuis un ou plusieurs modèles -->
+  <dialog id="v-fenetre-modeles" class="feuille">
+    <div class="entete-feuille">
+      <h2>Depuis un modèle</h2>
+      <button type="button" id="v-fermer-modeles" class="discret">Fermer</button>
+    </div>
+    <div id="v-liste-modeles" class="groupe liste-choix"></div>
+    <button type="button" id="v-nouveau-modele" class="lien">+ Nouveau modèle</button>
+    <p class="note">Les objets déjà dans la valise ne sont pas ajoutés deux fois.</p>
+    <div class="boutons-formulaire">
+      <span></span>
+      <button type="button" id="v-ajouter-modeles" class="bouton-clair">Ajouter à la valise</button>
+    </div>
+  </dialog>
+
+  <!-- Valise : un modèle et ses objets -->
+  <dialog id="v-fenetre-modele" class="fenetre-pleine">
+    <form class="formulaire" method="dialog">
+      <div class="entete-formulaire">
+        <button type="button" class="discret" data-v-fermer>Fermer</button>
+        <h2 id="v-titre-fenetre-modele" class="titre-fenetre" tabindex="-1" autofocus>Modèle</h2>
+        <button type="button" id="v-enregistrer-modele" class="bouton-clair">Enregistrer</button>
+      </div>
+      <div class="groupe">
+        <input id="v-champ-nom-modele" placeholder="Nom du modèle (ex. Ski)" maxlength="40" autocomplete="off" aria-label="Nom du modèle">
+      </div>
+      <div id="v-bloc-objets-modele">
+        <p class="etiquette">Objets</p>
+        <div class="ajout-objet-modele">
+          <input id="v-champ-objet-modele" placeholder="Nouvel objet" maxlength="80" autocomplete="off" aria-label="Nouvel objet">
+          <select id="v-rubrique-objet-modele" aria-label="Rubrique"></select>
+          <button type="button" id="v-ajouter-objet-modele" class="bouton-clair">Ajouter</button>
+        </div>
+        <div id="v-liste-objets-modele" class="groupe liste-pieces"></div>
+      </div>
+      <p id="v-erreur-modele" class="erreur"></p>
+      <button type="button" id="v-supprimer-modele" class="danger-large">Supprimer le modèle</button>
+    </form>
+  </dialog>
+
+  <!-- Carnet de bord : un jour -->
+  <dialog id="v-fenetre-carnet" class="fenetre-pleine">
+    <form class="formulaire" method="dialog">
+      <div class="entete-formulaire">
+        <button type="button" class="discret" data-v-fermer>Annuler</button>
+        <h2 id="v-titre-fenetre-carnet" class="titre-fenetre" tabindex="-1" autofocus>Jour</h2>
+        <button type="button" id="v-enregistrer-carnet" class="bouton-clair">Enregistrer</button>
+      </div>
+      <div class="groupe">
+        <textarea id="v-champ-carnet" placeholder="Ce qu'on a fait, vu, mangé…" maxlength="10000" rows="8" aria-label="Texte du jour"></textarea>
+      </div>
+      <p class="etiquette">Photo du jour</p>
+      <div id="v-photos-carnet" class="grille-photos"></div>
+      <p id="v-erreur-carnet" class="erreur"></p>
+      <button type="button" id="v-supprimer-carnet" class="danger-large">Effacer ce jour</button>
+    </form>
+  </dialog>
+
   <!-- Visionneuse de photos -->
   <dialog id="v-visionneuse" class="visionneuse">
     <div class="haut-visionneuse">
@@ -726,7 +834,17 @@
     </div>
   </dialog>
 
-  <script src="config.js?v=2026-12-17-v6"></script>
+  <!-- Carnet de voyage à imprimer / enregistrer en PDF -->
+  <div id="v-apercu" class="apercu" hidden>
+    <div class="barre-apercu">
+      <button type="button" id="v-fermer-apercu" class="discret">Fermer</button>
+      <button type="button" id="v-imprimer-apercu" class="bouton-clair">Imprimer / PDF</button>
+    </div>
+    <div id="v-apercu-contenu" class="apercu-contenu"></div>
+  </div>
+  <div id="v-rangement-apercu" hidden><div id="v-carte-apercu" class="carte-apercu"></div></div>
+
+  <script src="config.js?v=2026-12-17-v7"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"
           integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/rrule@2.8.1/dist/es5/rrule.min.js"
@@ -742,10 +860,10 @@
           integrity="sha384-IoWWTl5788WGfhuiVj3pVNcO+keGpOmkklBgW51lS80OOxTWpCP3Y0rpwD5nuubf" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/rrule@7.1.5/global.js"
           integrity="sha384-qDlTn7aedGX/dP8oNjTvOY1u7rSJMmGFc1UylHS9Zed/AUc77adbybZF4jzd1L/6" crossorigin="anonymous"></script>
-  <script src="app.js?v=2026-12-17-v6"></script>
-  <script src="remboursements.js?v=2026-12-17-v6"></script>
+  <script src="app.js?v=2026-12-17-v7"></script>
+  <script src="remboursements.js?v=2026-12-17-v7"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="voyages.js?v=2026-12-17-v6"></script>
+  <script src="voyages.js?v=2026-12-17-v7"></script>
 </body>
 </html>

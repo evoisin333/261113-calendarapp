@@ -515,7 +515,7 @@ dialog.feuille[open] { display: flex; }
 .sous-onglets { width: fit-content; margin: 14px auto 0; box-shadow: none; }
 
 /* Cartes (Leaflet) : arrondies, et sous les fenêtres et messages de l'appli */
-.carte-voyages { height: 250px; margin: 12px 14px 0; border-radius: 18px; overflow: hidden; background: #E5E3DF; isolation: isolate; }
+.carte-voyages { height: clamp(320px, 50vh, 480px); margin: 12px 14px 0; border-radius: 18px; overflow: hidden; background: #E5E3DF; isolation: isolate; }
 .carte-formulaire { height: 220px; border-radius: 14px; overflow: hidden; background: #E5E3DF; isolation: isolate; }
 .leaflet-container { font-family: inherit; }
 .epingle-v { background: none; border: 0; }
@@ -727,3 +727,79 @@ dialog.feuille[open] { display: flex; }
   position: absolute; right: 4px; bottom: 4px; width: 26px; height: 26px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; background: #FFFFFFE6; font-size: 14px;
 }
+
+/* Sous-onglets d'un voyage : une bande qui défile */
+.bande-onglets { max-width: calc(100% - 28px); overflow-x: auto; scrollbar-width: none; }
+.bande-onglets::-webkit-scrollbar { display: none; }
+.bande-onglets button { flex: none; }
+
+/* Ligne du temps sous la carte */
+.ligne-temps { display: flex; align-items: center; gap: 10px; margin: 10px 14px 0; }
+.ligne-temps input[type="range"] { flex: 1; min-width: 0; accent-color: var(--actif); height: 28px; }
+.libelle-jour { margin: 4px 0 0; text-align: center; font-size: 14px; font-weight: 700; color: var(--discret); }
+.libelle-jour:empty, .ligne-temps[hidden] + .libelle-jour { display: none; }
+
+/* Boutons secondaires (statistiques, impression) */
+.bouton-secondaire { background: var(--carte); color: var(--texte); margin-bottom: 8px; }
+.puce-texte[aria-pressed="true"] { background: var(--actif); color: var(--sur-actif); font-weight: 700; }
+#v-filtres-a-voir[hidden] { display: none; }
+
+/* Catégories des « À voir » : déjà vu en pâle */
+.pastille-carte.emoji.vu { opacity: 0.45; filter: grayscale(1); }
+
+/* Valise */
+.titre-rubrique { margin: 10px 4px 0; font-size: 16px; }
+.ligne-objet { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 12px; }
+.case-objet {
+  flex: none; width: 30px; height: 30px; padding: 0; border-radius: 8px; border: 2px solid var(--separateur);
+  background: var(--carte); color: #FFFFFF; font-size: 17px; font-weight: 800;
+}
+.case-objet[aria-pressed="true"] { background: #4CAF7A; border-color: #4CAF7A; }
+.ouvrir-objet { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--texte); text-align: left; font-size: 16px; }
+.nom-objet { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ligne-objet.coche .nom-objet { color: var(--discret); text-decoration: line-through; }
+.qui-objet { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--couleur); color: var(--texte-pastel); font-size: 12px; font-weight: 700; }
+.ligne-modele { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 14px; }
+.choix-modele { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 16px; }
+.choix-modele input { width: 22px; height: 22px; accent-color: var(--actif); }
+.ajout-objet-modele { display: flex; gap: 6px; }
+.ajout-objet-modele input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--carte); color: var(--texte); }
+.ajout-objet-modele select { flex: none; width: 112px; height: 44px; border: 0; border-radius: 12px; background: var(--carte); color: var(--texte); }
+
+/* Carnet de bord */
+.carte-jour { display: flex; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 16px; background: var(--carte); color: var(--texte); text-align: left; }
+.vignette-jour { flex: none; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: var(--champ); display: flex; align-items: center; justify-content: center; font-size: 26px; }
+.vignette-jour img { width: 100%; height: 100%; object-fit: cover; }
+.trois-lignes { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.discret-texte { font-style: italic; }
+.case-photo[aria-pressed="true"] { outline: 3px solid var(--actif); outline-offset: -3px; }
+.case-aucune { font-size: 13px; color: var(--discret); }
+
+/* Statistiques */
+.liste-pays { margin: 0 4px; font-size: 16px; line-height: 1.8; }
+
+/* Carnet à imprimer : aperçu plein écran, puis seulement lui à l'impression */
+.apercu { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: #FFFFFF; color: #15161A; }
+.apercu[hidden] { display: none; }
+.barre-apercu {
+  position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 10px; background: #FFFFFFEE; border-bottom: 1px solid #E5E5EA;
+}
+.apercu-contenu { max-width: 720px; margin: 0 auto; padding: 16px 20px 40px; font-size: 15px; line-height: 1.45; }
+.apercu-contenu h1 { margin: 0; font-size: 30px; }
+.apercu-contenu h2 { margin: 24px 0 8px; font-size: 20px; border-bottom: 1px solid #E5E5EA; padding-bottom: 4px; }
+.apercu-contenu h3 { margin: 12px 0 2px; font-size: 16px; }
+.apercu-contenu p { margin: 2px 0; }
+.sous-titre-apercu { color: #6B6E76; }
+.carte-apercu { height: 320px; margin: 12px 0; border-radius: 12px; overflow: hidden; isolation: isolate; background: #E5E3DF; }
+.etape-apercu, .jour-apercu { break-inside: avoid; }
+.photo-apercu { display: block; width: 100%; max-height: 320px; object-fit: cover; border-radius: 10px; margin: 6px 0; }
+.texte-apercu { white-space: pre-wrap; }
+@media print {
+  body.impression > *:not(#v-apercu) { display: none !important; }
+  body.impression .apercu { position: static; overflow: visible; }
+  .barre-apercu { display: none; }
+  .apercu-contenu { padding: 0; }
+  .carte-apercu .leaflet-control-container { display: block; }
+}
+.ligne-temps[hidden] { display: none; }

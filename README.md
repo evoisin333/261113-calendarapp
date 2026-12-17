@@ -8,7 +8,7 @@ C'est une appli web installable (PWA), hébergée sur GitHub Pages, avec les don
 
 - `index.html`, `app.js`, `style.css` : l'appli et l'onglet Calendrier (pas d'outil de compilation, les fichiers sont publiés tels quels).
 - `remboursements.js` : l'onglet Remboursements (mutuelle et DKV). Un fichier par onglet.
-- `voyages.js` : l'onglet Voyages (carte, lieux, photos, à voir, programme du jour, réservations, budget).
+- `voyages.js` : l'onglet Voyages (carte et ligne du temps, lieux, photos, à voir, programme du jour, carnet de bord, valise, réservations, budget et comptes, statistiques, carnet à imprimer).
 - `manifest.json`, `icones/` : la fiche d'identité de l'appli installée (nom, icône, couleurs). Les PNG sont fabriqués à partir de `icones/icone.svg` (et `icone-masquable.svg` pour les icônes rondes d'Android).
 - `sw.js` : le service worker, qui garde une copie des fichiers de l'appli sur le téléphone pour qu'elle s'ouvre sans réseau.
 - `config.js` : l'adresse du projet Supabase et la clé publique (publishable). **Jamais** de clé secrète ici.
@@ -88,6 +88,12 @@ Pour changer de version : changer le numéro **et** l'empreinte dans `index.html
 - **Étape « juste pour dormir »** (interrupteur dans la fiche du lieu) : affichée avec 🛏️ au lieu d'un numéro.
 - **Étape « sortie à la journée »** (interrupteur dans la fiche du lieu) : un aller-retour depuis l'étape d'avant, où l'on revient dormir. Plusieurs sorties le même jour forment une boucle.
 - **Photos d'une randonnée** : ajoutées depuis la fiche de la rando, visibles aussi dans le lieu (marquées 🥾).
+- **Pays des lieux** : retrouvés avec Nominatim au moment de la recherche d'un lieu. Pour les lieux déjà créés : bouton « Compléter les pays » dans les Statistiques (recherche inverse, un lieu par seconde ; la position du lieu est envoyée à OpenStreetMap).
+- **Ligne du temps** sous la carte d'un voyage : glisser pour voir un jour ; le reste du voyage pâlit. Il faut des dates au voyage (ou aux étapes).
+- **Carnet de bord** : un texte et une photo du jour par jour du voyage.
+- **Valise** : liste à cocher, remplie depuis des modèles (Plage, Rando, Ville, Hiver au départ, modifiables). Les modèles sont communs à tous les voyages.
+- **Les comptes** (onglet Budget) : qui doit combien à qui, à partir de « Payé par » et « Pour ». Seul ce qui est déjà payé compte ; « Commun » = compte commun, personne ne doit rien. « C'est réglé » enregistre un remboursement.
+- **Carnet à imprimer** : en bas d'un voyage. « Imprimer / PDF » ouvre l'impression du téléphone ; sur iPhone, écarter deux doigts sur l'aperçu d'impression pour l'enregistrer en PDF. Hors connexion : pas de carte ni de photos.
 
 ## 💡 Bon à savoir
 

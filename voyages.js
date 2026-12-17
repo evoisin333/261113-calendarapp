@@ -38,6 +38,13 @@ const TYPES_RESA = {
 };
 const CATEGORIES = { repas: "🍽️ Repas", transport: "🚗 Transport", activite: "🎟️ Activité", shopping: "🛍️ Shopping", autre: "📌 Autre" };
 const NOMS_MOMENTS = ["Matin", "Midi", "Après-midi", "Soir"];
+const CATEGORIES_AVOIR = {
+  monument: "🏛️ Monument", musee: "🖼️ Musée", resto: "🍽️ Resto", cafe: "☕ Café / bar",
+  plage: "🏖️ Plage", nature: "🌳 Nature", shopping: "🛍️ Shopping", autre: "📍 Autre",
+};
+const RUBRIQUES = { vetements: "👕 Vêtements", toilette: "🧴 Toilette", papiers: "📄 Papiers", electronique: "🔌 Électronique", divers: "🎒 Divers" };
+const PARTIES = ["lieux", "carnet", "valise", "reservations", "budget"];
+const emojiDe = (texte) => texte.split(" ")[0];
 
 // Tables chargées (sql/08_voyages.sql) et tri pour lire par paquets
 const TABLES = {
@@ -45,6 +52,8 @@ const TABLES = {
   photos: ["photos_lieux", "id"], points: ["points_a_voir", "id"], moments: ["moments", "id"],
   arrets: ["arrets_moment", "moment_id,point_id"], reservations: ["reservations", "id"],
   pieces: ["pieces_jointes", "id"], depenses: ["depenses_voyage", "id"], randos: ["randonnees", "id"],
+  modeles: ["valise_modeles", "id"], modelesObjets: ["valise_modeles_objets", "id"], valise: ["valise_objets", "id"],
+  carnet: ["carnet_jours", "voyage_id,jour"],
 };
 
 let donnees = videDonnees();
@@ -57,7 +66,8 @@ const pile = [];
 let affichage = lireReglage("affichageVoyages", "carte");   // « Carte » ou « Liste » sur l'accueil
 
 function videDonnees() {
-  return { voyages: [], taux: [], lieux: [], photos: [], points: [], moments: [], arrets: [], reservations: [], pieces: [], depenses: [], randos: [] };
+  return { voyages: [], taux: [], lieux: [], photos: [], points: [], moments: [], arrets: [], reservations: [], pieces: [], depenses: [], randos: [],
+    modeles: [], modelesObjets: [], valise: [], carnet: [] };
 }
 
 
@@ -444,21 +454,25 @@ function iconeEmoji(emoji) { return icone("#FFFFFF", emoji, "emoji"); }
 
 // Randonnées (tracé + 🥾 au départ) et réservations placées (🛏️ logement…) sur une carte.
 // Renvoie les points à garder dans le cadrage.
-function dessinerExtras(c, couleur, randos, reservations) {
+// actif(type, objet) : false = dessiné en très pâle (ligne du temps) ; renvoie seulement les points actifs
+const PALE = 0.18;
+function dessinerExtras(c, couleur, randos, reservations, actif = () => true) {
   const coords = [];
   for (const r of randos) {
     const trace = traceSure(r.trace);
     if (trace.length < 2) continue;
-    const ligne = L.polyline(trace, { color: couleur, weight: 4, opacity: 0.85 }).addTo(c.calque);
+    const allume = actif("rando", r);
+    const ligne = L.polyline(trace, { color: couleur, weight: 4, opacity: allume ? 0.85 : PALE }).addTo(c.calque);
     ligne.on("click", () => ouvrirRando(r));
-    const depart = L.marker(trace[0], { icon: iconeEmoji("🥾"), title: r.nom }).addTo(c.calque);
+    const depart = L.marker(trace[0], { icon: iconeEmoji("🥾"), title: r.nom, opacity: allume ? 1 : PALE }).addTo(c.calque);
     depart.on("click", () => ouvrirRando(r));
-    coords.push(trace[0], trace[trace.length - 1]);
+    if (allume) coords.push(...trace.filter((_, i) => i % 20 === 0), trace[trace.length - 1]);
   }
   for (const r of reservations.filter((x) => x.latitude !== null)) {
-    const marque = L.marker([r.latitude, r.longitude], { icon: iconeEmoji(iconeType(r.type)), title: r.titre }).addTo(c.calque);
+    const allume = actif("reservation", r);
+    const marque = L.marker([r.latitude, r.longitude], { icon: iconeEmoji(iconeType(r.type)), title: r.titre, opacity: allume ? 1 : PALE }).addTo(c.calque);
     marque.on("click", () => ouvrirReservation(r));
-    coords.push([r.latitude, r.longitude]);
+    if (allume) coords.push([r.latitude, r.longitude]);
   }
   return coords;
 }
@@ -474,7 +488,7 @@ function cadrer(c, points, zoomMax) {
 
 // ---------- Navigation dans l'onglet ----------
 
-const ECRANS = ["accueil", "voyage", "lieu", "programme"];
+const ECRANS = ["accueil", "voyage", "lieu", "programme", "stats"];
 
 function allerA(changement) {
   pile.push({ ...etat });
@@ -495,7 +509,7 @@ for (const b of document.querySelectorAll("[data-v-retour]")) b.addEventListener
 // Affiche l'écran courant. nouveauEcran : on remonte en haut (sinon la position est gardée)
 function afficher(nouveauEcran = false) {
   // L'objet affiché a pu être supprimé (par l'autre téléphone) : on remonte à l'accueil
-  if (etat.ecran !== "accueil" && !voyageDe(etat.voyageId)) {
+  if (!["accueil", "stats"].includes(etat.ecran) && !voyageDe(etat.voyageId)) {
     revenirAccueil();
   } else if (etat.lieuId && !lieuDe(etat.lieuId) && ["lieu", "programme"].includes(etat.ecran)) {
     while (pile.length && pile[pile.length - 1].ecran !== "voyage") pile.pop();
@@ -504,10 +518,12 @@ function afficher(nouveauEcran = false) {
   for (const nom of ECRANS) $(`v-${nom}`).hidden = nom !== etat.ecran;
   const defile = $(`v-${etat.ecran}`).querySelector(".defile");
   const position = defile.scrollTop;
-  ({ accueil: afficherAccueil, voyage: afficherVoyage, lieu: afficherLieu, programme: afficherProgramme })[etat.ecran]();
+  ({ accueil: afficherAccueil, voyage: afficherVoyage, lieu: afficherLieu, programme: afficherProgramme, stats: afficherStats })[etat.ecran]();
   defile.scrollTop = nouveauEcran ? 0 : position;
   majLectureSeuleVoyages();
   if (fenetreRando.open && randoEnCours) afficherPhotosRando();
+  if (fenetreModeles.open) afficherListeModeles();
+  if (fenetreModele.open) afficherObjetsModele();
 }
 
 function revenirAccueil() {
@@ -615,21 +631,29 @@ function afficherVoyage() {
   for (const b of document.querySelectorAll("[data-v-partie]")) {
     b.setAttribute("aria-pressed", String(b.dataset.vPartie === etat.partie));
   }
-  for (const partie of ["lieux", "reservations", "budget"]) $(`v-partie-${partie}`).hidden = partie !== etat.partie;
+  for (const partie of PARTIES) $(`v-partie-${partie}`).hidden = partie !== etat.partie;
+  $("v-ajouter-dans-voyage").hidden = etat.partie === "carnet";   // le carnet se remplit jour par jour
   $("v-ajouter-dans-voyage").setAttribute("aria-label",
-    { lieux: "Nouveau lieu", reservations: "Nouvelle réservation", budget: "Nouvelle dépense" }[etat.partie]);
+    { lieux: "Nouveau lieu", carnet: "", valise: "Nouvel objet", reservations: "Nouvelle réservation", budget: "Nouvelle dépense" }[etat.partie]);
   if (etat.partie === "lieux") afficherLieuxDuVoyage(v);
+  if (etat.partie === "carnet") afficherCarnet(v);
+  if (etat.partie === "valise") afficherValise(v);
   if (etat.partie === "reservations") afficherReservations(v);
   if (etat.partie === "budget") afficherBudget(v);
 }
 
 for (const b of document.querySelectorAll("[data-v-partie]")) {
-  b.addEventListener("click", () => { etat.partie = b.dataset.vPartie; afficher(); });
+  b.addEventListener("click", () => {
+    etat.partie = b.dataset.vPartie;
+    afficher();
+    b.scrollIntoView({ block: "nearest", inline: "center" });   // l'onglet choisi reste visible dans la bande
+  });
 }
 $("v-ajouter-dans-voyage").addEventListener("click", () => {
   if (etat.partie === "lieux") ouvrirLieu(null);
   if (etat.partie === "reservations") ouvrirReservation(null);
   if (etat.partie === "budget") ouvrirDepense(null);
+  if (etat.partie === "valise") ouvrirObjet(null);
 });
 $("v-modifier-voyage").addEventListener("click", () => ouvrirVoyage(voyageDe(etat.voyageId)));
 $("v-nouveau-voyage").addEventListener("click", () => ouvrirVoyage(null));
@@ -640,22 +664,48 @@ function afficherLieuxDuVoyage(v) {
   c.calque.clearLayers();
   const numeros = numerosDe(v.id);
   const points = lieux.map(positionAffichee);
-  // Le trajet relie les étapes où l'on avance ; une sortie à la journée est un aller-retour depuis sa base
-  const chaine = points.filter((_, i) => !lieux[i].sortie_journee);
-  if (chaine.length > 1) L.polyline(chaine, { color: v.couleur, weight: 3, dashArray: "6 8" }).addTo(c.calque);
-  for (const groupe of groupesSorties(lieux)) {
+
+  // Ligne du temps : null = tout le voyage, sinon un jour "2026-08-05"
+  const jours = joursDuVoyage(v);
+  if (ligneTemps.voyageId !== v.id) ligneTemps = { voyageId: v.id, rang: 0 };
+  ligneTemps.rang = Math.min(ligneTemps.rang, jours.length);
+  const jour = ligneTemps.rang > 0 ? jours[ligneTemps.rang - 1] : null;
+  majLigneTemps(jours, jour);
+  const auJour = (debut, fin) => !jour || (debut && debut <= jour && (fin ?? debut) >= jour);
+  const groupes = groupesSorties(lieux);
+  const sortiesDuJour = new Set(groupes.filter((g) => jour && g.jour === jour).flatMap((g) => g.etapes.map((l) => l.id)));
+  // Étapes du jour : celles où l'on est ce jour-là (on y dort, on en part, on y arrive) et les sorties du jour
+  const etapeActive = (l) => (l.sortie_journee ? (!jour || sortiesDuJour.has(l.id)) : auJour(l.arrivee, l.depart));
+  const actifs = [];
+
+  // Le trajet relie les étapes où l'on avance (un segment par trajet, allumé le jour de l'arrivée)
+  const avance = lieux.map((l, i) => i).filter((i) => !lieux[i].sortie_journee);
+  for (let k = 1; k < avance.length; k++) {
+    const [i, j] = [avance[k - 1], avance[k]];
+    const allume = !jour || lieux[j].arrivee === jour;
+    L.polyline([points[i], points[j]], { color: v.couleur, weight: 3, dashArray: "6 8", opacity: allume ? 1 : PALE }).addTo(c.calque);
+  }
+  // Une sortie à la journée est un aller-retour (ou une boucle) depuis sa base
+  for (const groupe of groupes) {
     const depart = positionAffichee(groupe.base);
+    const allume = !jour || groupe.jour === jour;
     L.polyline([depart, ...groupe.etapes.map(positionAffichee), depart],
-      { color: v.couleur, weight: 2, dashArray: "2 6", opacity: 0.8 }).addTo(c.calque);
+      { color: v.couleur, weight: 2, dashArray: "2 6", opacity: allume ? 0.8 : PALE }).addTo(c.calque);
   }
   lieux.forEach((l, i) => {
+    const allume = etapeActive(l);
+    if (allume) actifs.push(points[i]);
     // Les étapes restent au-dessus des icônes (logement, rando) quand elles se chevauchent
-    const marque = L.marker(points[i], { icon: iconeEtape(l, numeros.get(l.id), v.couleur), title: l.nom, zIndexOffset: 1000 });
+    const marque = L.marker(points[i], {
+      icon: iconeEtape(l, numeros.get(l.id), v.couleur), title: l.nom, zIndexOffset: allume ? 1000 : 0, opacity: allume ? 1 : PALE,
+    });
     marque.on("click", () => allerA({ ecran: "lieu", lieuId: l.id }));
     marque.addTo(c.calque);
   });
-  const extras = dessinerExtras(c, v.couleur, lieux.flatMap((l) => randosDe(l.id)), reservationsADessiner(reservationsDe(v.id)));
-  cadrer(c, [...points, ...extras], 12);
+  const extras = dessinerExtras(c, v.couleur, lieux.flatMap((l) => randosDe(l.id)), reservationsADessiner(reservationsDe(v.id)),
+    (type, objet) => !jour || (type === "rando" ? objet.jour === jour : auJour(objet.debut?.slice(0, 10), objet.fin?.slice(0, 10))));
+  const cadre = jour ? [...actifs, ...extras] : [...points, ...extras];
+  cadrer(c, cadre.length ? cadre : points, jour ? 13 : 12);
 
   const liste = $("v-liste-lieux");
   if (!lieux.length) {
@@ -739,7 +789,7 @@ function afficherLieu() {
   const coords = [position];
   for (const p of points.filter((x) => x.latitude !== null)) {
     const marque = L.marker([p.latitude, p.longitude], {
-      icon: icone(p.deja_vu ? "#6E7480" : OR_ETOILE, "★", "etoile"), title: p.nom,
+      icon: icone("#FFFFFF", emojiDe(CATEGORIES_AVOIR[p.categorie ?? "autre"]), `emoji${p.deja_vu ? " vu" : ""}`), title: p.nom,
     });
     marque.on("click", () => ouvrirPoint(p));
     marque.addTo(c.calque);
@@ -765,8 +815,19 @@ function afficherLieu() {
   // À voir
   const vus = points.filter((p) => p.deja_vu).length;
   $("v-titre-a-voir").textContent = points.length ? `À voir · ${vus} / ${points.length}` : "À voir";
-  $("v-liste-a-voir").replaceChildren(...(points.length ? points.map((p) => lignePoint(p)) :
-    [el("p", "note", "Monuments, musées, balades… touche « Ajouter ».")]));
+  // Filtre par catégorie (seulement celles présentes, s'il y en a au moins deux)
+  const presentes = Object.keys(CATEGORIES_AVOIR).filter((c) => points.some((p) => (p.categorie ?? "autre") === c));
+  if (filtreAVoir.lieuId !== l.id || !presentes.includes(filtreAVoir.categorie)) filtreAVoir = { lieuId: l.id, categorie: null };
+  const filtres = $("v-filtres-a-voir");
+  filtres.hidden = presentes.length < 2;
+  filtres.replaceChildren(...[null, ...presentes].map((c) => {
+    const b = bouton("puce-texte", c ? CATEGORIES_AVOIR[c] : "Tout", () => { filtreAVoir.categorie = c; afficher(); });
+    b.setAttribute("aria-pressed", String(filtreAVoir.categorie === c));
+    return b;
+  }));
+  const affiches = points.filter((p) => !filtreAVoir.categorie || (p.categorie ?? "autre") === filtreAVoir.categorie);
+  $("v-liste-a-voir").replaceChildren(...(affiches.length ? affiches.map((p) => lignePoint(p)) :
+    [el("p", "note", "Monuments, musées, restos, plages… touche « Ajouter ».")]));
 
   // Photos (miniatures demandées en une fois)
   const photos = photosDuLieu(l.id);
@@ -798,14 +859,15 @@ function remplirGrille(grille, photos, marquerRandos) {
   });
 }
 
+let filtreAVoir = { lieuId: null, categorie: null };
+
 function lignePoint(p) {
   const ligne = el("div", "ligne-point");
   const ouvrir = bouton("ouvrir-point", null, () => ouvrirPoint(p));
   const texte = el("span", "texte-carte");
   texte.append(el("strong", null, p.nom));
   if (p.description) texte.append(el("span", "detail deux-lignes", p.description));
-  const etoile = el("span", "pastille-carte etoile", "★");
-  etoile.style.background = p.deja_vu ? "#6E7480" : OR_ETOILE;
+  const etoile = el("span", `pastille-carte emoji${p.deja_vu ? " vu" : ""}`, emojiDe(CATEGORIES_AVOIR[p.categorie ?? "autre"]));
   ouvrir.append(etoile, texte);
   // Coche « Déjà vu » sans ouvrir la fiche
   const vu = bouton("coche-vu", p.deja_vu ? "✓" : "", async () => {
@@ -1053,7 +1115,7 @@ function carteReservation(r, v) {
 
 function afficherBudget(v) {
   const resas = reservationsDe(v.id);
-  const depenses = depensesDe(v.id);
+  const depenses = depensesDe(v.id).filter((d) => d.categorie !== "reglement");   // les remboursements ne sont pas des dépenses
   const manquants = new Set();
   // Toutes les lignes en euros : { euros, paye, payePar }
   const lignes = [
@@ -1104,6 +1166,7 @@ function afficherBudget(v) {
   if (manquants.size) {
     elements.push(el("p", "erreur", `Taux manquant pour ${[...manquants].join(", ")} : ces montants ne sont pas comptés.`));
   }
+  elements.push(blocComptes(v));
 
   // Taux de change
   const taux = donnees.taux.filter((t) => t.voyage_id === v.id);
@@ -1132,7 +1195,8 @@ function afficherBudget(v) {
       const ligne = bouton("ligne-depense", null, () => ouvrirDepense(d));
       const gauche = el("span", "texte-carte");
       gauche.append(el("strong", null, d.libelle),
-        el("span", "detail", [CATEGORIES[d.categorie].split(" ").slice(1).join(" "), prenomDe(d.paye_par), d.jour ? fmtJourMois.format(versDate(d.jour)) : ""].filter(Boolean).join(" · ")));
+        el("span", "detail", [CATEGORIES[d.categorie].split(" ").slice(1).join(" "), prenomDe(d.paye_par),
+          d.pour_qui ? `pour ${prenomDe(d.pour_qui)}` : "", d.jour ? fmtJourMois.format(versDate(d.jour)) : ""].filter(Boolean).join(" · ")));
       const droite = el("span", "prix", formatMontant(d.montant, d.devise));
       if (d.devise !== "EUR") {
         const e = enEuros(d.montant, d.devise, v.id);
@@ -1170,6 +1234,14 @@ function valeurPuces(nom) { return document.querySelector(`input[name="${nom}"]:
 // « Payé par » : Emma, Mattia, Commun (valeur vide)
 function remplirPayePar(zone, nom, valeur) {
   remplirPuces(zone, nom, [...membres.map((m) => [m.user_id, m.prenom]), ["", "Commun"]], valeur ?? "");
+  for (const label of zone.querySelectorAll("label")) {
+    label.style.setProperty("--couleur", couleurPayeur(label.querySelector("input").value || null));
+  }
+}
+
+// « Pour » : vous deux (valeur vide), Emma ou Mattia
+function remplirPour(zone, nom, valeur) {
+  remplirPuces(zone, nom, [["", "Les deux"], ...membres.map((m) => [m.user_id, m.prenom])], valeur ?? "");
   for (const label of zone.querySelectorAll("label")) {
     label.style.setProperty("--couleur", couleurPayeur(label.querySelector("input").value || null));
   }
@@ -1296,11 +1368,15 @@ function placerLieu(position, zoom) {
 }
 function couleurVoyageEnCours() { return voyageDe(etat.voyageId)?.couleur ?? COULEURS[0]; }
 
+let paysLieu = null;   // code du pays (« it »), trouvé par la recherche
+const codePays = (code) => (/^[a-z]{2}$/.test(code ?? "") ? code : null);
+
 function ouvrirLieu(l) {
   if (!verifierEnLigne()) return;
   const v = voyageDe(l?.voyage_id ?? etat.voyageId);
   if (!v) return;
   lieuEnCours = l;
+  paysLieu = l?.pays ?? null;
   $("v-titre-fenetre-lieu").textContent = l ? "Lieu" : "Nouveau lieu";
   $("v-dans-voyage").textContent = `Dans le voyage : ${v.titre}`;
   $("v-champ-recherche-lieu").value = "";
@@ -1343,7 +1419,7 @@ function brancherRecherche(idChamp, idBouton, idZone, quandChoisi) {
     derniereRecherche = Date.now();
     zone.replaceChildren(el("p", "note", "Recherche…"));
     try {
-      const params = new URLSearchParams({ q: texte, format: "jsonv2", limit: "5", "accept-language": "fr" });
+      const params = new URLSearchParams({ q: texte, format: "jsonv2", limit: "5", addressdetails: "1", "accept-language": "fr" });
       const reponse = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
       if (!reponse.ok) throw new Error(`erreur ${reponse.status}`);
       const resultats = await reponse.json();
@@ -1368,6 +1444,7 @@ $("v-champ-juste-dormir").addEventListener("change", (e) => { if (e.target.check
 $("v-champ-sortie").addEventListener("change", (e) => { if (e.target.checked) $("v-champ-juste-dormir").checked = false; });
 brancherRecherche("v-champ-recherche-lieu", "v-chercher-lieu", "v-resultats-lieu", (res) => {
   if (!$("v-champ-nom-lieu").value.trim()) $("v-champ-nom-lieu").value = res.nom.slice(0, 100);
+  paysLieu = codePays(res.address?.country_code) ?? paysLieu;
   placerLieu({ lat: Number(res.lat), lng: Number(res.lon) }, 11);
 });
 
@@ -1382,7 +1459,7 @@ $("v-enregistrer-lieu").addEventListener("click", async () => {
   if (arrivee && depart && depart < arrivee) { erreur.textContent = "Le départ est avant l'arrivée."; return; }
   const champs = {
     nom, latitude: positionLieu.lat, longitude: positionLieu.lng, arrivee, depart,
-    transport_arrivee: valeurPuces("v-transport") || null, note: $("v-champ-note-lieu").value.trim() || null,
+    transport_arrivee: valeurPuces("v-transport") || null, note: $("v-champ-note-lieu").value.trim() || null, pays: paysLieu,
     juste_dormir: $("v-champ-juste-dormir").checked,
     sortie_journee: $("v-champ-sortie").checked,
   };
@@ -1426,7 +1503,7 @@ function placerPoint(position, zoom) {
   positionPoint = position ? { lat: Number(position.lat.toFixed(6)), lng: Number(position.lng.toFixed(6)) } : null;
   const c = carte("v-carte-form-point", placerPoint);
   if (marquePoint) { marquePoint.remove(); marquePoint = null; }
-  if (positionPoint) marquePoint = L.marker(positionPoint, { icon: icone(OR_ETOILE, "★", "etoile") }).addTo(c);
+  if (positionPoint) marquePoint = L.marker(positionPoint, { icon: iconeEmoji("📍") }).addTo(c);
   if (positionPoint && zoom) c.setView(positionPoint, zoom);
   $("v-retirer-position").hidden = !positionPoint;
 }
@@ -1456,6 +1533,7 @@ function ouvrirPoint(p) {
   $("v-champ-lien-point").value = p?.lien ?? "";
   majLienPoint();
   $("v-champ-deja-vu").checked = Boolean(p?.deja_vu);
+  remplirPuces($("v-choix-categorie-point"), "v-categorie-point", Object.entries(CATEGORIES_AVOIR), p?.categorie ?? filtreAVoir.categorie ?? "monument");
   sourcePoint = p?.source_description ?? null;
   majSource();
   $("v-note-wikipedia").textContent = "";
@@ -1511,7 +1589,7 @@ $("v-enregistrer-point").addEventListener("click", async () => {
   if (lien && !lienSur(lien)) { erreur.textContent = "Le lien doit commencer par https://"; return; }
   const champs = {
     nom, description: $("v-champ-description").value.trim() || null, source_description: lienSur(sourcePoint),
-    lien, deja_vu: $("v-champ-deja-vu").checked,
+    lien, deja_vu: $("v-champ-deja-vu").checked, categorie: valeurPuces("v-categorie-point") ?? "autre",
     latitude: positionPoint?.lat ?? null, longitude: positionPoint?.lng ?? null,
   };
   let requete;
@@ -1621,6 +1699,7 @@ function ouvrirReservation(r, prerempli = {}) {
   $("v-champ-devise-resa").value = r?.devise ?? "EUR";
   $("v-champ-paye").checked = Boolean(r?.paye);
   remplirPayePar($("v-choix-paye-par"), "v-paye-par-resa", r ? r.paye_par : null);
+  remplirPour($("v-choix-pour-resa"), "v-pour-resa", r?.pour_qui);
   $("v-champ-notes-resa").value = r?.notes ?? "";
   remplirDevises(v.id);
   $("v-erreur-resa").textContent = "";
@@ -1688,7 +1767,7 @@ $("v-enregistrer-resa").addEventListener("click", async () => {
     type: valeurPuces("v-type-resa") ?? "autre", titre, lieu_id: Number($("v-champ-lieu-resa").value) || null,
     debut, fin, code: $("v-champ-code").value.trim() || null, adresse: $("v-champ-adresse").value.trim() || null,
     lien, montant, devise, paye: $("v-champ-paye").checked, paye_par: valeurPuces("v-paye-par-resa") || null,
-    notes: $("v-champ-notes-resa").value.trim() || null,
+    notes: $("v-champ-notes-resa").value.trim() || null, pour_qui: valeurPuces("v-pour-resa") || null,
     latitude: positionResa?.lat ?? null, longitude: positionResa?.lng ?? null,
   };
   const r = await ecrire(resaEnCours
@@ -1801,6 +1880,7 @@ function ouvrirDepense(d) {
   $("v-champ-montant-depense").value = ecrireNombre(d?.montant);
   $("v-champ-devise-depense").value = d?.devise ?? "EUR";
   remplirPayePar($("v-choix-paye-par-depense"), "v-paye-par-depense", d ? d.paye_par : null);
+  remplirPour($("v-choix-pour-depense"), "v-pour-depense", d?.pour_qui);
   remplirDevises(etat.voyageId);
   $("v-erreur-depense").textContent = "";
   $("v-supprimer-depense").hidden = !d;
@@ -1819,7 +1899,7 @@ $("v-enregistrer-depense").addEventListener("click", async () => {
   if (!devise) { erreur.textContent = "Devise : 3 lettres (EUR, MAD, GBP…)."; return; }
   const champs = {
     libelle, categorie: valeurPuces("v-categorie") ?? "autre", jour: $("v-champ-jour-depense").value || null,
-    montant, devise, paye_par: valeurPuces("v-paye-par-depense") || null,
+    montant, devise, paye_par: valeurPuces("v-paye-par-depense") || null, pour_qui: valeurPuces("v-pour-depense") || null,
   };
   const r = await ecrire(depenseEnCours
     ? client.from("depenses_voyage").update(champs).eq("id", depenseEnCours.id)
@@ -2129,6 +2209,648 @@ $("v-supprimer-photo").addEventListener("click", async () => {
   rangVu = Math.min(rangVu, photosVues.length - 1);
   preparerSuppression(b, "Supprimer");
   montrerPhoto();
+});
+
+
+// ---------- Ligne du temps sous la carte d'un voyage ----------
+
+let ligneTemps = { voyageId: null, rang: 0 };   // rang 0 = tout le voyage, 1 = J1…
+
+// Jours du voyage (dates du voyage, sinon celles des étapes), 120 jours au plus
+function joursDuVoyage(v) {
+  const lieux = lieuxDe(v.id);
+  const debut = v.date_debut ?? lieux.map((l) => l.arrivee).filter(Boolean).sort()[0];
+  const fin = v.date_fin ?? lieux.map((l) => l.depart ?? l.arrivee).filter(Boolean).sort().at(-1) ?? debut;
+  const jours = [];
+  if (debut) for (let j = debut; j <= fin && jours.length < 120; j = ajouterJours(j, 1)) jours.push(j);
+  return jours;
+}
+
+function majLigneTemps(jours, jour) {
+  $("v-ligne-temps").hidden = jours.length < 2;
+  const curseur = $("v-curseur-jour");
+  curseur.max = String(jours.length);
+  curseur.value = String(ligneTemps.rang);
+  $("v-libelle-jour").textContent = jour ? `J${ligneTemps.rang} · ${fmtCourt.format(versDate(jour))}` : "Tout le voyage";
+  $("v-jour-precedent").disabled = ligneTemps.rang === 0;
+  $("v-jour-suivant").disabled = ligneTemps.rang >= jours.length;
+}
+function allerAuJour(rang) {
+  ligneTemps.rang = Math.max(0, rang);
+  afficher();
+}
+$("v-curseur-jour").addEventListener("input", (e) => allerAuJour(Number(e.target.value)));
+$("v-jour-precedent").addEventListener("click", () => allerAuJour(ligneTemps.rang - 1));
+$("v-jour-suivant").addEventListener("click", () => allerAuJour(ligneTemps.rang + 1));
+
+
+// ---------- Les comptes entre vous ----------
+
+// Ce que la 1re personne doit à la 2e (négatif : l'inverse). On compte ce qui est déjà payé.
+// Payé par Emma pour les deux → Mattia doit la moitié ; pour Mattia seul → tout ; Commun → rien.
+function calculerComptes(v) {
+  if (membres.length !== 2) return null;
+  const [a, b] = membres.map((m) => m.user_id);
+  const lignes = [
+    ...reservationsDe(v.id).filter((r) => r.montant !== null && r.paye),
+    ...depensesDe(v.id),   // remboursements compris : « payé par Mattia pour Emma »
+  ];
+  let aDoitAB = 0;
+  let manque = false;
+  for (const x of lignes) {
+    if (x.paye_par !== a && x.paye_par !== b) continue;
+    const montant = enEuros(x.montant, x.devise, v.id);
+    if (montant === null) { manque = true; continue; }
+    const autre = x.paye_par === a ? b : a;
+    const part = !x.pour_qui ? montant / 2 : (x.pour_qui === autre ? montant : 0);
+    aDoitAB += x.paye_par === b ? part : -part;
+  }
+  return { a, b, solde: Math.round(aDoitAB * 100) / 100, manque };
+}
+
+function blocComptes(v) {
+  const bloc = el("div", "bloc-section");
+  bloc.append(el("h3", null, "Les comptes"));
+  const comptes = calculerComptes(v);
+  if (!comptes) return bloc;
+  const carteC = el("div", "carte-budget");
+  const debiteur = comptes.solde > 0 ? comptes.a : comptes.b;
+  const creancier = comptes.solde > 0 ? comptes.b : comptes.a;
+  const montant = Math.abs(comptes.solde);
+  if (montant < 0.01) {
+    carteC.append(el("strong", null, "Vous êtes quittes ✅"));
+  } else {
+    carteC.append(el("strong", null, `${prenomDe(debiteur)} doit ${euros(montant)} à ${prenomDe(creancier)}`));
+    const regle = bouton("bouton-clair", "C'est réglé", async () => {
+      if (!verifierEnLigne() || !confirmer(regle, `Confirmer : ${euros(montant)} remboursés`)) return;
+      const r = await ecrire(client.from("depenses_voyage").insert({
+        voyage_id: v.id, libelle: "Remboursement", categorie: "reglement", jour: aujourdhui(),
+        montant, devise: "EUR", paye_par: debiteur, pour_qui: creancier,
+      }));
+      if (r.erreur) afficherMessage(`Enregistrement impossible : ${r.erreur}`);
+    });
+    carteC.append(regle);
+  }
+  carteC.append(el("span", "detail", "On compte ce qui est déjà payé. « Commun » = compte commun : personne ne doit rien."));
+  if (comptes.manque) carteC.append(el("span", "detail", "Certains montants n'ont pas de taux de change et ne sont pas comptés."));
+  bloc.append(carteC);
+  // Remboursements déjà faits
+  const reglements = depensesDe(v.id).filter((d) => d.categorie === "reglement");
+  if (reglements.length) {
+    const groupe = el("div", "groupe");
+    for (const d of reglements) {
+      const ligne = el("div", "ligne-piece");
+      ligne.append(el("span", "texte-carte",
+        `↩ ${d.jour ? fmtJourMois.format(versDate(d.jour)) : ""} · ${prenomDe(d.paye_par)} → ${prenomDe(d.pour_qui)} · ${formatMontant(d.montant, d.devise)}`));
+      const retirer = bouton("petit", "×", async () => {
+        if (!verifierEnLigne() || !confirmer(retirer, "Suppr. ?")) return;
+        const r = await ecrire(client.from("depenses_voyage").delete().eq("id", d.id));
+        if (r.erreur) afficherMessage(`Suppression impossible : ${r.erreur}`);
+      });
+      retirer.setAttribute("aria-label", "Annuler ce remboursement");
+      ligne.append(retirer);
+      groupe.append(ligne);
+    }
+    bloc.append(groupe);
+  }
+  return bloc;
+}
+
+
+// ---------- Valise ----------
+
+let filtreValise = null;   // null = tout, sinon user_id, ou "" pour Commun
+
+function afficherValise(v) {
+  const objets = donnees.valise.filter((o) => o.voyage_id === v.id);
+  const zone = $("v-partie-valise");
+  const prets = objets.filter((o) => o.coche).length;
+  const elements = [];
+  const entete = el("div", "entete-section");
+  entete.append(el("p", "resume-ligne", objets.length ? `${prets} / ${objets.length} prêts` : "Valise vide"),
+    bouton("lien", "Depuis un modèle", () => ouvrirModeles()));
+  elements.push(entete);
+  if (objets.length) {
+    const barre = el("span", "barre-budget");
+    const rempli = el("span");
+    rempli.style.width = `${(prets / objets.length) * 100}%`;
+    barre.append(rempli);
+    elements.push(barre);
+    // Filtre : tout, ou les affaires d'une personne
+    const filtres = el("div", "puces-texte");
+    for (const [valeur, texte] of [[null, "Tout"], ...membres.map((m) => [m.user_id, m.prenom]), ["", "Commun"]]) {
+      const b = bouton("puce-texte", texte, () => { filtreValise = valeur; afficher(); });
+      b.setAttribute("aria-pressed", String(filtreValise === valeur));
+      filtres.append(b);
+    }
+    elements.push(filtres);
+  } else {
+    elements.push(el("p", "note", "Commence avec un modèle (Plage, Rando, Ville, Hiver…) ou touche + pour ajouter un objet."));
+  }
+  const affiches = objets.filter((o) => filtreValise === null || (o.a_qui ?? "") === filtreValise);
+  for (const [rubrique, titre] of Object.entries(RUBRIQUES)) {
+    const liste = affiches.filter((o) => o.rubrique === rubrique)
+      .sort((x, y) => Number(x.coche) - Number(y.coche) || x.nom.localeCompare(y.nom, "fr"));
+    if (!liste.length) continue;
+    elements.push(el("h3", "titre-rubrique", titre));
+    const groupe = el("div", "groupe");
+    for (const o of liste) groupe.append(ligneObjet(o));
+    elements.push(groupe);
+  }
+  zone.replaceChildren(...elements);
+}
+
+function ligneObjet(o) {
+  const ligne = el("div", `ligne-objet${o.coche ? " coche" : ""}`);
+  const case_ = bouton("case-objet", o.coche ? "✓" : "", async () => {
+    if (!verifierEnLigne()) return;
+    const r = await ecrire(client.from("valise_objets").update({ coche: !o.coche }).eq("id", o.id));
+    if (r.erreur) afficherMessage(`Enregistrement impossible : ${r.erreur}`);
+  });
+  case_.setAttribute("aria-label", o.coche ? `${o.nom} : prêt (toucher pour décocher)` : `${o.nom} : à préparer`);
+  case_.setAttribute("aria-pressed", String(o.coche));
+  const ouvrir = bouton("ouvrir-objet", null, () => ouvrirObjet(o));
+  ouvrir.append(el("span", "nom-objet", o.nom));
+  const qui = el("span", "qui-objet", prenomDe(o.a_qui));
+  qui.style.setProperty("--couleur", couleurPayeur(o.a_qui));
+  ouvrir.append(qui);
+  ligne.append(case_, ouvrir);
+  return ligne;
+}
+
+const fenetreObjet = $("v-fenetre-objet");
+let objetEnCours = null;
+
+function ouvrirObjet(o) {
+  if (!verifierEnLigne()) return;
+  objetEnCours = o;
+  $("v-titre-fenetre-objet").textContent = o ? "Objet" : "Nouvel objet";
+  $("v-champ-nom-objet").value = o?.nom ?? "";
+  remplirPuces($("v-choix-rubrique"), "v-rubrique", Object.entries(RUBRIQUES), o?.rubrique ?? "divers");
+  remplirPayePar($("v-choix-a-qui"), "v-a-qui", o ? o.a_qui : (filtreValise || null));
+  $("v-erreur-objet").textContent = "";
+  $("v-supprimer-objet").hidden = !o;
+  preparerSuppression($("v-supprimer-objet"), "Supprimer");
+  fenetreObjet.showModal();
+}
+
+$("v-enregistrer-objet").addEventListener("click", async () => {
+  if (!verifierEnLigne()) return;
+  const nom = $("v-champ-nom-objet").value.trim();
+  if (!nom) { $("v-erreur-objet").textContent = "Donne un nom (ex. Maillot de bain)."; return; }
+  const champs = { nom, rubrique: valeurPuces("v-rubrique") ?? "divers", a_qui: valeurPuces("v-a-qui") || null };
+  const r = await ecrire(objetEnCours
+    ? client.from("valise_objets").update(champs).eq("id", objetEnCours.id)
+    : client.from("valise_objets").insert({ ...champs, voyage_id: etat.voyageId }));
+  if (r.erreur) { $("v-erreur-objet").textContent = `Enregistrement impossible : ${r.erreur}`; return; }
+  fenetreObjet.close();
+});
+
+$("v-supprimer-objet").addEventListener("click", async () => {
+  if (!verifierEnLigne() || !confirmer($("v-supprimer-objet"), "Confirmer")) return;
+  const r = await ecrire(client.from("valise_objets").delete().eq("id", objetEnCours.id));
+  if (r.erreur) { $("v-erreur-objet").textContent = `Suppression impossible : ${r.erreur}`; return; }
+  fenetreObjet.close();
+});
+
+// Choisir un ou plusieurs modèles à ajouter à la valise du voyage
+const fenetreModeles = $("v-fenetre-modeles");
+
+function ouvrirModeles() {
+  if (!verifierEnLigne()) return;
+  afficherListeModeles();
+  fenetreModeles.showModal();
+}
+function afficherListeModeles() {
+  const modeles = [...donnees.modeles].sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  const coches = new Set([...document.querySelectorAll('input[name="v-modele"]:checked')].map((c) => Number(c.value)));
+  $("v-liste-modeles").replaceChildren(...(modeles.length ? modeles.map((m) => {
+    const ligne = el("div", "ligne-modele");
+    const label = el("label", "choix-modele");
+    const coche = el("input");
+    coche.type = "checkbox";
+    coche.name = "v-modele";
+    coche.value = m.id;
+    coche.checked = coches.has(m.id);
+    const nb = donnees.modelesObjets.filter((o) => o.modele_id === m.id).length;
+    label.append(coche, el("span", null, `${m.nom} · ${nb} objet${nb > 1 ? "s" : ""}`));
+    ligne.append(label, bouton("lien", "Modifier", () => ouvrirModele(m)));
+    return ligne;
+  }) : [el("p", "note", "Aucun modèle. Touche « Nouveau modèle ».")]));
+}
+
+$("v-ajouter-modeles").addEventListener("click", async () => {
+  if (!verifierEnLigne()) return;
+  const ids = [...document.querySelectorAll('input[name="v-modele"]:checked')].map((c) => Number(c.value));
+  if (!ids.length) { afficherMessage("Coche au moins un modèle."); return; }
+  // On n'ajoute pas un objet déjà dans la valise (même nom)
+  const deja = new Set(donnees.valise.filter((o) => o.voyage_id === etat.voyageId).map((o) => o.nom.toLowerCase()));
+  const nouveaux = [];
+  for (const o of donnees.modelesObjets.filter((x) => ids.includes(x.modele_id))) {
+    if (deja.has(o.nom.toLowerCase())) continue;
+    deja.add(o.nom.toLowerCase());
+    nouveaux.push({ voyage_id: etat.voyageId, nom: o.nom, rubrique: o.rubrique });
+  }
+  if (nouveaux.length) {
+    const r = await ecrire(client.from("valise_objets").insert(nouveaux));
+    if (r.erreur) { afficherMessage(`Ajout impossible : ${r.erreur}`); return; }
+  }
+  fenetreModeles.close();
+  afficherMessage(nouveaux.length ? `${nouveaux.length} objet${nouveaux.length > 1 ? "s" : ""} ajouté${nouveaux.length > 1 ? "s" : ""}.` : "Tout était déjà dans la valise.");
+});
+$("v-nouveau-modele").addEventListener("click", () => ouvrirModele(null));
+$("v-fermer-modeles").addEventListener("click", () => fenetreModeles.close());
+
+// Modifier un modèle : son nom et ses objets
+const fenetreModele = $("v-fenetre-modele");
+let modeleEnCours = null;
+
+function ouvrirModele(m) {
+  if (!verifierEnLigne()) return;
+  modeleEnCours = m;
+  $("v-titre-fenetre-modele").textContent = m ? "Modèle" : "Nouveau modèle";
+  $("v-champ-nom-modele").value = m?.nom ?? "";
+  $("v-erreur-modele").textContent = "";
+  $("v-supprimer-modele").hidden = !m;
+  preparerSuppression($("v-supprimer-modele"), "Supprimer le modèle");
+  const choix = $("v-rubrique-objet-modele");
+  choix.replaceChildren(...Object.entries(RUBRIQUES).map(([cle, texte]) => { const o = el("option", null, texte); o.value = cle; return o; }));
+  afficherObjetsModele();
+  fenetreModele.showModal();
+}
+function afficherObjetsModele() {
+  $("v-bloc-objets-modele").hidden = !modeleEnCours;
+  if (!modeleEnCours) return;
+  const objets = donnees.modelesObjets.filter((o) => o.modele_id === modeleEnCours.id)
+    .sort((a, b) => a.rubrique.localeCompare(b.rubrique) || a.nom.localeCompare(b.nom, "fr"));
+  $("v-liste-objets-modele").replaceChildren(...objets.map((o) => {
+    const ligne = el("div", "ligne-piece");
+    ligne.append(el("span", "texte-carte", `${emojiDe(RUBRIQUES[o.rubrique])} ${o.nom}`));
+    const retirer = bouton("petit", "×", async () => {
+      if (!verifierEnLigne()) return;
+      const r = await ecrire(client.from("valise_modeles_objets").delete().eq("id", o.id));
+      if (r.erreur) $("v-erreur-modele").textContent = `Suppression impossible : ${r.erreur}`;
+    });
+    retirer.setAttribute("aria-label", `Retirer ${o.nom}`);
+    ligne.append(retirer);
+    return ligne;
+  }));
+}
+
+$("v-enregistrer-modele").addEventListener("click", async () => {
+  if (!verifierEnLigne()) return;
+  const nom = $("v-champ-nom-modele").value.trim();
+  if (!nom) { $("v-erreur-modele").textContent = "Donne un nom (ex. Ski)."; return; }
+  const r = await ecrire(modeleEnCours
+    ? client.from("valise_modeles").update({ nom }).eq("id", modeleEnCours.id)
+    : client.from("valise_modeles").insert({ nom }).select().single());
+  if (r.erreur) {
+    $("v-erreur-modele").textContent = /duplicate|unique/i.test(r.erreur) ? "Ce nom existe déjà." : `Enregistrement impossible : ${r.erreur}`;
+    return;
+  }
+  if (modeleEnCours) { fenetreModele.close(); return; }
+  // Nouveau modèle : on reste pour ajouter ses objets
+  donnees.modeles.push(r.data);
+  modeleEnCours = r.data;
+  $("v-titre-fenetre-modele").textContent = "Modèle";
+  $("v-supprimer-modele").hidden = false;
+  afficherObjetsModele();
+});
+
+$("v-ajouter-objet-modele").addEventListener("click", async () => {
+  if (!verifierEnLigne() || !modeleEnCours) return;
+  const nom = $("v-champ-objet-modele").value.trim();
+  if (!nom) return;
+  const r = await ecrire(client.from("valise_modeles_objets")
+    .insert({ modele_id: modeleEnCours.id, nom, rubrique: $("v-rubrique-objet-modele").value }));
+  if (r.erreur) {
+    $("v-erreur-modele").textContent = /duplicate|unique/i.test(r.erreur) ? "Cet objet est déjà dans le modèle." : `Ajout impossible : ${r.erreur}`;
+    return;
+  }
+  $("v-champ-objet-modele").value = "";
+  $("v-erreur-modele").textContent = "";
+});
+
+$("v-supprimer-modele").addEventListener("click", async () => {
+  if (!verifierEnLigne() || !confirmer($("v-supprimer-modele"), "Confirmer : le modèle et ses objets")) return;
+  const r = await ecrire(client.from("valise_modeles").delete().eq("id", modeleEnCours.id));
+  if (r.erreur) { $("v-erreur-modele").textContent = `Suppression impossible : ${r.erreur}`; return; }
+  fenetreModele.close();
+});
+
+
+// ---------- Carnet de bord : un texte par jour + la photo du jour ----------
+
+const carnetDe = (voyageId, jour) => donnees.carnet.find((c) => c.voyage_id === voyageId && c.jour === jour);
+
+function afficherCarnet(v) {
+  const zone = $("v-partie-carnet");
+  const jours = [...new Set([...joursDuVoyage(v), ...donnees.carnet.filter((c) => c.voyage_id === v.id).map((c) => c.jour)])].sort();
+  if (!jours.length) {
+    zone.replaceChildren(el("p", "vide-onglet", "Ajoute les dates du voyage (Modifier) pour écrire le carnet jour par jour."));
+    return;
+  }
+  const vignettes = [];
+  zone.replaceChildren(...jours.map((jour, i) => {
+    const entree = carnetDe(v.id, jour);
+    const carteJ = bouton("carte-jour", null, () => ouvrirJour(v, jour));
+    const vignette = el("span", "vignette-jour");
+    const photo = entree?.photo_id ? donnees.photos.find((p) => p.id === entree.photo_id) : null;
+    if (photo) vignettes.push([vignette, photo.chemin_miniature]);
+    else vignette.textContent = "📓";
+    const texte = el("span", "texte-carte");
+    texte.append(el("strong", null, `J${i + 1} · ${fmtCourt.format(versDate(jour))}`),
+      el("span", `detail trois-lignes${entree?.texte ? "" : " discret-texte"}`, entree?.texte || "Écrire…"));
+    carteJ.append(vignette, texte);
+    return carteJ;
+  }));
+  afficherCouvertures(vignettes);
+}
+
+const fenetreCarnet = $("v-fenetre-carnet");
+let jourEnCours = null;   // { voyageId, jour, entree }
+let photoDuJour = null;
+
+function ouvrirJour(v, jour) {
+  const entree = carnetDe(v.id, jour);
+  jourEnCours = { voyageId: v.id, jour, entree };
+  photoDuJour = entree?.photo_id ?? null;
+  $("v-titre-fenetre-carnet").textContent = fmtLong.format(versDate(jour));
+  $("v-champ-carnet").value = entree?.texte ?? "";
+  $("v-erreur-carnet").textContent = "";
+  $("v-supprimer-carnet").hidden = !entree;
+  preparerSuppression($("v-supprimer-carnet"), "Effacer ce jour");
+  $("v-enregistrer-carnet").disabled = horsLigne;
+  afficherChoixPhotoDuJour(v);
+  fenetreCarnet.showModal();
+}
+
+// Photos du voyage (celles du jour d'abord si les randos sont datées) ; toucher = choisir
+function afficherChoixPhotoDuJour(v) {
+  const grille = $("v-photos-carnet");
+  const photos = photosDuVoyage(v.id);
+  if (horsLigne) { grille.replaceChildren(el("p", "note", "Photos indisponibles hors connexion.")); return; }
+  if (!photos.length) { grille.replaceChildren(el("p", "note", "Ajoute des photos dans les lieux du voyage pour en choisir une.")); return; }
+  const aucune = bouton("case-photo case-aucune", "Aucune", () => { photoDuJour = null; afficherChoixPhotoDuJour(v); });
+  aucune.setAttribute("aria-pressed", String(photoDuJour === null));
+  const cases = photos.map((photo) => {
+    const caseImage = bouton("case-photo", null, () => { photoDuJour = photo.id; afficherChoixPhotoDuJour(v); });
+    caseImage.setAttribute("aria-pressed", String(photoDuJour === photo.id));
+    caseImage.setAttribute("aria-label", "Choisir cette photo");
+    return [caseImage, photo];
+  });
+  grille.replaceChildren(aucune, ...cases.map(([c]) => c));
+  liensSignes(photos.map((p) => p.chemin_miniature)).then((liens) => {
+    for (const [caseImage, photo] of cases) {
+      const lien = liens.get(photo.chemin_miniature);
+      if (!lien) continue;
+      const image = el("img");
+      image.src = lien;
+      image.alt = "";
+      image.loading = "lazy";
+      caseImage.replaceChildren(image);
+    }
+  });
+}
+
+$("v-enregistrer-carnet").addEventListener("click", async () => {
+  if (!verifierEnLigne()) return;
+  const { voyageId, jour, entree } = jourEnCours;
+  const champs = { texte: $("v-champ-carnet").value.trim() || null, photo_id: photoDuJour };
+  const r = await ecrire(entree
+    ? client.from("carnet_jours").update(champs).eq("voyage_id", voyageId).eq("jour", jour)
+    : client.from("carnet_jours").insert({ ...champs, voyage_id: voyageId, jour }));
+  if (r.erreur) { $("v-erreur-carnet").textContent = `Enregistrement impossible : ${r.erreur}`; return; }
+  fenetreCarnet.close();
+});
+
+$("v-supprimer-carnet").addEventListener("click", async () => {
+  if (!verifierEnLigne() || !confirmer($("v-supprimer-carnet"), "Confirmer")) return;
+  const r = await ecrire(client.from("carnet_jours").delete().eq("voyage_id", jourEnCours.voyageId).eq("jour", jourEnCours.jour));
+  if (r.erreur) { $("v-erreur-carnet").textContent = `Suppression impossible : ${r.erreur}`; return; }
+  fenetreCarnet.close();
+});
+
+
+// ---------- Statistiques ----------
+
+const drapeau = (code) => String.fromCodePoint(...code.toUpperCase().split("").map((c) => 127397 + c.charCodeAt(0)));
+const nomsPays = new Intl.DisplayNames(["fr"], { type: "region" });
+const enPoint = ([lat, lng]) => ({ lat, lng });
+
+// Km parcourus à vol d'oiseau : le trajet entre les étapes + les sorties à la journée (aller-retour ou boucle)
+function kmParcourus(v) {
+  const lieux = lieuxDe(v.id);
+  let metres = 0;
+  const avance = lieux.filter((l) => !l.sortie_journee).map(positionAffichee);
+  for (let i = 1; i < avance.length; i++) metres += distanceM(enPoint(avance[i - 1]), enPoint(avance[i]));
+  for (const g of groupesSorties(lieux)) {
+    const tour = [positionAffichee(g.base), ...g.etapes.map(positionAffichee), positionAffichee(g.base)];
+    for (let i = 1; i < tour.length; i++) metres += distanceM(enPoint(tour[i - 1]), enPoint(tour[i]));
+  }
+  return metres / 1000;
+}
+
+function chiffresDe(v) {
+  const lieux = lieuxDe(v.id);
+  const randos = lieux.flatMap((l) => randosDe(l.id));
+  return {
+    nuits: v.date_debut && v.date_fin ? joursEntre(v.date_debut, v.date_fin) : 0,
+    km: kmParcourus(v),
+    kmRando: randos.reduce((t, r) => t + (r.distance_m ?? 0), 0) / 1000,
+    denivele: randos.reduce((t, r) => t + (r.denivele_m ?? 0), 0),
+    pays: new Set(lieux.map((l) => l.pays).filter(Boolean)),
+  };
+}
+
+function afficherStats() {
+  const voyages = [...donnees.voyages].sort((a, b) => (b.date_debut ?? "9999").localeCompare(a.date_debut ?? "9999"));
+  const parVoyage = voyages.map((v) => [v, chiffresDe(v)]);
+  const somme = (cle) => parVoyage.reduce((t, [, c]) => t + c[cle], 0);
+  const pays = new Set(parVoyage.flatMap(([, c]) => [...c.pays]));
+  const fmt0 = new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 0 });
+  const tuile = (emoji, valeur, texte) => {
+    const c = el("div", "case-budget");
+    c.append(el("span", "detail", `${emoji} ${texte}`), el("strong", null, valeur));
+    return c;
+  };
+  const grille = el("div", "grille-budget");
+  grille.append(tuile("🧳", String(voyages.length), "voyages"), tuile("🌍", String(pays.size), "pays"),
+    tuile("🌙", fmt0.format(somme("nuits")), "nuits"), tuile("🚗", `${fmt0.format(somme("km"))} km`, "parcourus (vol d'oiseau)"),
+    tuile("🥾", `${fmtKm.format(somme("kmRando"))} km`, "de rando"), tuile("⛰️", `${fmt0.format(somme("denivele"))} m`, "de dénivelé"));
+  const elements = [grille];
+
+  // Pays visités
+  const blocPays = el("div", "bloc-section");
+  blocPays.append(el("h3", null, "Pays"));
+  blocPays.append(pays.size
+    ? el("p", "liste-pays", [...pays].sort().map((c) => `${drapeau(c)} ${nomsPays.of(c.toUpperCase())}`).join("   "))
+    : el("p", "note", "Pas encore de pays connu."));
+  const sansPays = donnees.lieux.filter((l) => !l.pays);
+  if (sansPays.length) {
+    const b = bouton("bouton-clair", `Compléter les pays (${sansPays.length} lieu${sansPays.length > 1 ? "x" : ""})`, () => completerPays(b));
+    blocPays.append(b, el("p", "note", "Retrouve le pays de chaque lieu avec OpenStreetMap, un lieu par seconde."));
+  }
+  elements.push(blocPays);
+
+  // Par voyage
+  const blocVoyages = el("div", "bloc-section");
+  blocVoyages.append(el("h3", null, "Par voyage"));
+  const groupe = el("div", "groupe");
+  for (const [v, c] of parVoyage) {
+    const ligne = bouton("ligne-depense", null, () => allerA({ ecran: "voyage", voyageId: v.id, partie: "lieux" }));
+    const texte = el("span", "texte-carte");
+    texte.append(el("strong", null, `${[...c.pays].map(drapeau).join(" ")} ${v.titre}`.trim()),
+      el("span", "detail", [periode(v.date_debut, v.date_fin), c.nuits ? `${c.nuits} nuit${c.nuits > 1 ? "s" : ""}` : "",
+        c.km ? `${fmt0.format(c.km)} km` : "", c.kmRando ? `🥾 ${fmtKm.format(c.kmRando)} km · ↗ ${fmt0.format(c.denivele)} m` : ""].filter(Boolean).join(" · ")));
+    ligne.append(texte);
+    groupe.append(ligne);
+  }
+  blocVoyages.append(voyages.length ? groupe : el("p", "note", "Aucun voyage."));
+  elements.push(blocVoyages);
+  $("v-contenu-stats").replaceChildren(...elements);
+}
+
+// Pays des lieux déjà créés : recherche inverse Nominatim, une par seconde (règle de Nominatim)
+let completionEnCours = false;
+async function completerPays(b) {
+  if (completionEnCours || !verifierEnLigne()) return;
+  completionEnCours = true;
+  b.disabled = true;
+  const lieux = donnees.lieux.filter((l) => !l.pays);
+  let faits = 0;
+  try {
+    for (const l of lieux) {
+      b.textContent = `Recherche ${faits + 1} / ${lieux.length}…`;
+      const attente = 1100 - (Date.now() - derniereRecherche);
+      if (attente > 0) await pause(attente);
+      derniereRecherche = Date.now();
+      const params = new URLSearchParams({ lat: l.latitude, lon: l.longitude, format: "jsonv2", zoom: "3", "accept-language": "fr" });
+      const reponse = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`);
+      if (!reponse.ok) throw new Error(`erreur ${reponse.status}`);
+      const code = codePays((await reponse.json()).address?.country_code);
+      if (code) {
+        const { error } = await client.from("lieux").update({ pays: code }).eq("id", l.id);
+        if (error) throw error;
+      }
+      faits++;
+    }
+    afficherMessage(`Pays complétés (${faits} lieu${faits > 1 ? "x" : ""}).`);
+  } catch (erreur) {
+    afficherMessage(`Arrêté après ${faits} lieu${faits > 1 ? "x" : ""} : ${texteErreur(erreur)}`);
+  } finally {
+    completionEnCours = false;
+    programmerChargement();
+  }
+}
+
+$("v-bouton-stats").addEventListener("click", () => allerA({ ecran: "stats" }));
+
+
+// ---------- Carnet de voyage à imprimer (ou enregistrer en PDF) ----------
+
+const apercu = $("v-apercu");
+
+async function ouvrirApercu(v) {
+  $("v-rangement-apercu").append($("v-carte-apercu"));   // la carte d'aperçu ne doit pas être effacée avec l'ancien contenu
+  const lieux = lieuxDe(v.id);
+  const numeros = numerosDe(v.id);
+  const contenu = $("v-apercu-contenu");
+  const elements = [el("h1", null, v.titre), el("p", "sous-titre-apercu", periode(v.date_debut, v.date_fin))];
+  const zoneCarte = el("div", "carte-apercu");
+  zoneCarte.id = "v-carte-apercu-zone";
+  elements.push(zoneCarte);
+
+  // Étapes, avec logements et randos
+  elements.push(el("h2", null, "Étapes"));
+  const groupes = groupesSorties(lieux);
+  for (const l of lieux) {
+    const n = numeros.get(l.id);
+    const bloc = el("section", "etape-apercu");
+    const base = l.sortie_journee ? groupes.find((g) => g.etapes.includes(l))?.base : null;
+    bloc.append(el("h3", null, `${n === null ? "🛏️" : `${n}.`} ${l.nom}`),
+      el("p", "detail", [periode(l.arrivee, l.depart), base ? `sortie à la journée depuis ${base.nom}` : "",
+        l.transport_arrivee ? TRANSPORTS[l.transport_arrivee] : ""].filter(Boolean).join(" · ")));
+    if (l.note) bloc.append(el("p", null, l.note));
+    for (const r of logementsDe(l.id)) bloc.append(el("p", null, `🛏️ ${r.titre}`));
+    for (const r of randosDe(l.id)) bloc.append(el("p", null, `🥾 ${r.nom} · ${resumeRando(r)}`));
+    const vus = pointsDe(l.id).filter((p) => p.deja_vu);
+    if (vus.length) bloc.append(el("p", "detail", `Vu : ${vus.map((p) => p.nom).join(", ")}`));
+    elements.push(bloc);
+  }
+
+  // Carnet de bord
+  const jours = donnees.carnet.filter((c) => c.voyage_id === v.id && (c.texte || c.photo_id)).sort((a, b) => a.jour.localeCompare(b.jour));
+  const photosAImprimer = [];
+  if (jours.length) {
+    elements.push(el("h2", null, "Carnet de bord"));
+    const tousLesJours = joursDuVoyage(v);
+    for (const c of jours) {
+      const bloc = el("section", "jour-apercu");
+      const rang = tousLesJours.indexOf(c.jour);
+      bloc.append(el("h3", null, `${rang >= 0 ? `J${rang + 1} · ` : ""}${fmtLong.format(versDate(c.jour))}`));
+      const photo = c.photo_id ? donnees.photos.find((p) => p.id === c.photo_id) : null;
+      if (photo) {
+        const image = el("img", "photo-apercu");
+        image.alt = "";
+        photosAImprimer.push([image, photo.chemin]);
+        bloc.append(image);
+      }
+      if (c.texte) bloc.append(el("p", "texte-apercu", c.texte));
+      elements.push(bloc);
+    }
+  }
+
+  // Budget
+  const resas = reservationsDe(v.id).filter((r) => r.montant !== null);
+  const depenses = depensesDe(v.id).filter((d) => d.categorie !== "reglement");
+  const total = [...resas, ...depenses].reduce((t, x) => t + (enEuros(x.montant, x.devise, v.id) ?? 0), 0);
+  if (total > 0) {
+    elements.push(el("h2", null, "Budget"));
+    elements.push(el("p", null, `${euros(total)} au total${v.budget !== null ? ` pour un budget de ${euros(v.budget)}` : ""}`));
+  }
+  contenu.replaceChildren(...elements);
+
+  document.body.classList.add("impression");
+  apercu.hidden = false;
+  apercu.scrollTop = 0;
+
+  // Carte de l'aperçu (créée une fois, déplacée dans la page)
+  const zone = $("v-carte-apercu");
+  zoneCarte.replaceWith(zone);
+  const c = carte("v-carte-apercu");
+  c.calque.clearLayers();
+  const points = lieux.map(positionAffichee);
+  const avance = points.filter((_, i) => !lieux[i].sortie_journee);
+  if (avance.length > 1) L.polyline(avance, { color: v.couleur, weight: 3, dashArray: "6 8" }).addTo(c.calque);
+  for (const g of groupes) {
+    const depart = positionAffichee(g.base);
+    L.polyline([depart, ...g.etapes.map(positionAffichee), depart], { color: v.couleur, weight: 2, dashArray: "2 6" }).addTo(c.calque);
+  }
+  lieux.forEach((l, i) => L.marker(points[i], { icon: iconeEtape(l, numeros.get(l.id), v.couleur), zIndexOffset: 1000 }).addTo(c.calque));
+  const extras = dessinerExtras(c, v.couleur, lieux.flatMap((l) => randosDe(l.id)), reservationsADessiner(reservationsDe(v.id)));
+  setTimeout(() => cadrer(c, [...points, ...extras], 12), 100);
+
+  // Photos du jour en grand format
+  if (photosAImprimer.length) {
+    const liens = await liensSignes(photosAImprimer.map(([, chemin]) => chemin));
+    for (const [image, chemin] of photosAImprimer) image.src = liens.get(chemin) ?? "";
+  }
+}
+
+function fermerApercu() {
+  apercu.hidden = true;
+  document.body.classList.remove("impression");
+  // La carte retourne dans sa cachette pour la prochaine fois
+  $("v-rangement-apercu").append($("v-carte-apercu"));
+}
+$("v-fermer-apercu").addEventListener("click", fermerApercu);
+$("v-imprimer-apercu").addEventListener("click", () => window.print());
+$("v-bouton-imprimer").addEventListener("click", () => {
+  const v = voyageDe(etat.voyageId);
+  if (!v) return;
+  if (horsLigne) afficherMessage("Hors connexion : carte et photos absentes de l'aperçu.");
+  ouvrirApercu(v);
 });
 
 
