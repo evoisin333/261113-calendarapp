@@ -182,6 +182,11 @@ Pour chaque choix : la raison, l'alternative écartée et la limite que ça indu
 - **Sous chaque étape, dans Lieux** : une ligne par logement et par randonnée.
 - **Voyage sans lieu** : la liste « Lieu » d'une réservation affiche « Aucun lieu : ajoute-les dans l'onglet Lieux ».
 
+## Voyages : étapes « juste pour dormir » (17/12/2026)
+
+- 🛏️ **Interrupteur « Juste pour dormir » dans la fiche d'un lieu** (`sql/10_lieux_dormir.sql`, colonne `juste_dormir`). L'étape s'affiche avec un lit au lieu d'un numéro, sur les cartes et dans la liste ; les autres étapes restent numérotées 1, 2, 3… sans trou, et le trajet en pointillés passe par le lit. Raison : l'appli ne peut pas deviner qu'une étape ne sert qu'à dormir. Alternative écartée : un réglage automatique (par ex. « une seule nuit »), qui se tromperait.
+- **Un seul lit par étape** : à l'endroit précis du logement s'il est placé sur la carte, sinon à la position de l'étape. Le logement de cette étape n'est pas dessiné une deuxième fois.
+
 ## Idées pour la v2 💡
 
 - **Widget** : impossible pour une appli web (ni iPhone ni Android) ; avec l'abonnement `.ics`, le widget du Calendrier Apple afficherait nos événements. Alternative écartée : appli native (compte développeur Apple payant).

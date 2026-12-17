@@ -190,6 +190,24 @@ function randosDe(lieuId) {
 function logementsDe(lieuId) { return donnees.reservations.filter((r) => r.lieu_id === lieuId && r.type === "logement"); }
 const iconeType = (type) => TYPES_RESA[type].split(" ")[0];
 
+// Numéro de chaque étape (1, 2, 3…) ; les étapes « juste pour dormir » n'en ont pas (🛏️)
+function numerosDe(voyageId) {
+  const numeros = new Map();
+  let n = 0;
+  for (const l of lieuxDe(voyageId)) numeros.set(l.id, l.juste_dormir ? null : ++n);
+  return numeros;
+}
+// Étape « juste pour dormir » : le 🛏️ va à l'endroit précis du logement s'il est placé
+function positionAffichee(l) {
+  const logement = l.juste_dormir ? logementsDe(l.id).find((r) => r.latitude !== null) : null;
+  return logement ? [logement.latitude, logement.longitude] : [l.latitude, l.longitude];
+}
+function iconeEtape(l, numero, couleur) { return numero === null ? iconeEmoji("🛏️") : icone(couleur, String(numero)); }
+// Réservations à dessiner à part : pas le logement d'une étape « juste pour dormir » (déjà son 🛏️)
+function reservationsADessiner(reservations) {
+  return reservations.filter((r) => !(r.type === "logement" && lieuDe(r.lieu_id)?.juste_dormir));
+}
+
 // Tracé lu dans la base : on ne garde que des paires de nombres
 function traceSure(trace) {
   return Array.isArray(trace) ? trace.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
@@ -496,12 +514,14 @@ function afficherAccueil() {
     c.calque.clearLayers();
     const points = [];
     for (const v of voyages) {
-      lieuxDe(v.id).forEach((l, i) => {
-        const marque = L.marker([l.latitude, l.longitude], { icon: icone(v.couleur, String(i + 1)), title: `${v.titre} · ${l.nom}` });
+      const numeros = numerosDe(v.id);
+      for (const l of lieuxDe(v.id)) {
+        const position = positionAffichee(l);
+        const marque = L.marker(position, { icon: iconeEtape(l, numeros.get(l.id), v.couleur), title: `${v.titre} · ${l.nom}` });
         marque.on("click", () => allerA({ ecran: "voyage", voyageId: v.id, partie: "lieux" }));
         marque.addTo(c.calque);
-        points.push([l.latitude, l.longitude]);
-      });
+        points.push(position);
+      }
     }
     cadrer(c, points, 7);
   }
@@ -593,15 +613,16 @@ function afficherLieuxDuVoyage(v) {
   const lieux = lieuxDe(v.id);
   const c = carte("v-carte-voyage");
   c.calque.clearLayers();
-  const points = lieux.map((l) => [l.latitude, l.longitude]);
+  const numeros = numerosDe(v.id);
+  const points = lieux.map(positionAffichee);
   if (points.length > 1) L.polyline(points, { color: v.couleur, weight: 3, dashArray: "6 8" }).addTo(c.calque);
   lieux.forEach((l, i) => {
     // Les étapes restent au-dessus des icônes (logement, rando) quand elles se chevauchent
-    const marque = L.marker([l.latitude, l.longitude], { icon: icone(v.couleur, String(i + 1)), title: l.nom, zIndexOffset: 1000 });
+    const marque = L.marker(points[i], { icon: iconeEtape(l, numeros.get(l.id), v.couleur), title: l.nom, zIndexOffset: 1000 });
     marque.on("click", () => allerA({ ecran: "lieu", lieuId: l.id }));
     marque.addTo(c.calque);
   });
-  const extras = dessinerExtras(c, v.couleur, lieux.flatMap((l) => randosDe(l.id)), reservationsDe(v.id));
+  const extras = dessinerExtras(c, v.couleur, lieux.flatMap((l) => randosDe(l.id)), reservationsADessiner(reservationsDe(v.id)));
   cadrer(c, [...points, ...extras], 12);
 
   const liste = $("v-liste-lieux");
@@ -614,8 +635,8 @@ function afficherLieuxDuVoyage(v) {
     // Entre deux lieux : comment on a fait le trajet
     if (i > 0 && l.transport_arrivee) elements.push(el("p", "trajet", TRANSPORTS[l.transport_arrivee]));
     const ligne = bouton("ligne-lieu", null, () => allerA({ ecran: "lieu", lieuId: l.id }));
-    const numero = el("span", "pastille-carte", String(i + 1));
-    numero.style.background = v.couleur;
+    const numero = numeros.get(l.id) === null ? el("span", "pastille-carte emoji", "🛏️") : el("span", "pastille-carte", String(numeros.get(l.id)));
+    if (numeros.get(l.id) !== null) numero.style.background = v.couleur;
     const texte = el("span", "texte-carte");
     const nbPhotos = photosDuLieu(l.id).length;
     const nbPoints = pointsDe(l.id).length;
@@ -667,8 +688,9 @@ function afficherLieu() {
   const points = pointsDe(l.id);
   const c = carte("v-carte-lieu");
   c.calque.clearLayers();
-  L.marker([l.latitude, l.longitude], { icon: icone(v.couleur, String(rang + 1)), title: l.nom }).addTo(c.calque);
-  const coords = [[l.latitude, l.longitude]];
+  const position = positionAffichee(l);
+  L.marker(position, { icon: iconeEtape(l, numerosDe(v.id).get(l.id), v.couleur), title: l.nom }).addTo(c.calque);
+  const coords = [position];
   for (const p of points.filter((x) => x.latitude !== null)) {
     const marque = L.marker([p.latitude, p.longitude], {
       icon: icone(p.deja_vu ? "#6E7480" : OR_ETOILE, "★", "etoile"), title: p.nom,
@@ -677,7 +699,7 @@ function afficherLieu() {
     marque.addTo(c.calque);
     coords.push([p.latitude, p.longitude]);
   }
-  coords.push(...dessinerExtras(c, v.couleur, randosDe(l.id), donnees.reservations.filter((r) => r.lieu_id === l.id)));
+  coords.push(...dessinerExtras(c, v.couleur, randosDe(l.id), reservationsADessiner(donnees.reservations.filter((r) => r.lieu_id === l.id))));
   cadrer(c, coords, 15);
 
   // Logement(s)
@@ -1240,6 +1262,7 @@ function ouvrirLieu(l) {
   $("v-champ-depart").value = l?.depart ?? "";
   remplirPuces($("v-choix-transport"), "v-transport", [["", "Aucun"], ...Object.entries(TRANSPORTS)], l?.transport_arrivee ?? "");
   $("v-champ-note-lieu").value = l?.note ?? "";
+  $("v-champ-juste-dormir").checked = Boolean(l?.juste_dormir);
   $("v-erreur-lieu").textContent = "";
   $("v-supprimer-lieu").hidden = !l;
   preparerSuppression($("v-supprimer-lieu"), "Supprimer le lieu");
@@ -1306,6 +1329,7 @@ $("v-enregistrer-lieu").addEventListener("click", async () => {
   const champs = {
     nom, latitude: positionLieu.lat, longitude: positionLieu.lng, arrivee, depart,
     transport_arrivee: valeurPuces("v-transport") || null, note: $("v-champ-note-lieu").value.trim() || null,
+    juste_dormir: $("v-champ-juste-dormir").checked,
   };
   const r = await ecrire(lieuEnCours
     ? client.from("lieux").update(champs).eq("id", lieuEnCours.id)
