@@ -192,6 +192,7 @@ Pour chaque choix : la raison, l'alternative écartée et la limite que ça indu
 - ↔ **Interrupteur « Sortie à la journée » dans la fiche d'un lieu** (`sql/11_sorties_journee.sql`, colonne `sortie_journee`). L'étape garde son numéro, mais le trajet du voyage ne passe plus par elle : la carte trace un aller-retour en petits pointillés depuis sa base (la dernière étape avant qui n'est pas une sortie, en général le logement). Dans la liste : « ↔ Aller-retour en voiture depuis Pianello ». Raison : on revenait dormir chaque soir au même hôtel. Alternative écartée : rattacher les randos directement au logement (on perdait les départs de rando comme étapes).
 - **Une étape ne peut pas être à la fois « juste pour dormir » et « sortie à la journée »** (règle dans la base, et cocher l'une décoche l'autre).
 - **« Arrivée depuis… »** d'une étape compte depuis sa base : les sorties à la journée sont ignorées.
+- **Plusieurs sorties le même jour depuis la même base = une boucle** : base → A → B → base, dans l'ordre des étapes. Dans la liste : « ↔ Boucle en voiture depuis Pianello », puis « → puis à pied »… Raison : on peut enchaîner plusieurs endroits dans la journée et rentrer le soir. Limite : il faut une date d'arrivée sur chaque sortie ; deux sorties du même jour gardent l'ordre de création (pas de réordonnancement à la main).
 
 ## Idées pour la v2 💡
 

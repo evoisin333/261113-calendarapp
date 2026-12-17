@@ -209,6 +209,20 @@ function baseDe(l, lieux) {
   for (let i = rang - 1; i >= 0; i--) if (!lieux[i].sortie_journee) return lieux[i];
   return null;
 }
+// Sorties d'une même journée depuis la même base : une seule boucle base → A → B → base.
+// Les sorties sans date restent chacune un aller-retour.
+function groupesSorties(lieux) {
+  const groupes = [];
+  let courant = null;
+  for (const l of lieux) {
+    const base = l.sortie_journee ? baseDe(l, lieux) : null;
+    if (!base) { courant = null; continue; }
+    if (courant && courant.base === base && l.arrivee && courant.jour === l.arrivee) courant.etapes.push(l);
+    else { courant = { base, jour: l.arrivee, etapes: [l] }; groupes.push(courant); }
+  }
+  return groupes;
+}
+
 // Mode de transport en minuscules : « voiture », « à pied »…
 const nomTransport = (cle) => TRANSPORTS[cle].split(" ").slice(1).join(" ").toLowerCase();
 
@@ -627,10 +641,11 @@ function afficherLieuxDuVoyage(v) {
   // Le trajet relie les étapes où l'on avance ; une sortie à la journée est un aller-retour depuis sa base
   const chaine = points.filter((_, i) => !lieux[i].sortie_journee);
   if (chaine.length > 1) L.polyline(chaine, { color: v.couleur, weight: 3, dashArray: "6 8" }).addTo(c.calque);
-  lieux.forEach((l, i) => {
-    const base = l.sortie_journee ? baseDe(l, lieux) : null;
-    if (base) L.polyline([positionAffichee(base), points[i]], { color: v.couleur, weight: 2, dashArray: "2 6", opacity: 0.8 }).addTo(c.calque);
-  });
+  for (const groupe of groupesSorties(lieux)) {
+    const depart = positionAffichee(groupe.base);
+    L.polyline([depart, ...groupe.etapes.map(positionAffichee), depart],
+      { color: v.couleur, weight: 2, dashArray: "2 6", opacity: 0.8 }).addTo(c.calque);
+  }
   lieux.forEach((l, i) => {
     // Les étapes restent au-dessus des icônes (logement, rando) quand elles se chevauchent
     const marque = L.marker(points[i], { icon: iconeEtape(l, numeros.get(l.id), v.couleur), title: l.nom, zIndexOffset: 1000 });
@@ -646,11 +661,18 @@ function afficherLieuxDuVoyage(v) {
     return;
   }
   const elements = [];
+  // Pour chaque sortie : son groupe de la journée et sa place dedans
+  const sorties = new Map();
+  for (const groupe of groupesSorties(lieux)) groupe.etapes.forEach((l, rang) => sorties.set(l.id, { groupe, rang }));
   lieux.forEach((l, i) => {
     // Entre deux lieux : comment on a fait le trajet
-    const base = l.sortie_journee ? baseDe(l, lieux) : null;
-    if (base) {
-      elements.push(el("p", "trajet", `↔ Aller-retour${l.transport_arrivee ? ` en ${nomTransport(l.transport_arrivee)}` : ""} depuis ${base.nom}`));
+    const sortie = sorties.get(l.id);
+    const enTransport = l.transport_arrivee ? ` en ${nomTransport(l.transport_arrivee)}` : "";
+    if (sortie?.rang === 0) {
+      const boucle = sortie.groupe.etapes.length > 1;
+      elements.push(el("p", "trajet", `↔ ${boucle ? "Boucle" : "Aller-retour"}${enTransport} depuis ${sortie.groupe.base.nom}`));
+    } else if (sortie) {
+      elements.push(el("p", "trajet", `→ puis${enTransport || " …"}`));
     } else if (i > 0 && l.transport_arrivee) {
       elements.push(el("p", "trajet", TRANSPORTS[l.transport_arrivee]));
     }
