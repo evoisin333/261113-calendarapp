@@ -745,7 +745,16 @@ dialog.feuille[open] { display: flex; }
 #v-filtres-a-voir[hidden] { display: none; }
 
 /* Catégories des « À voir » : déjà vu en pâle */
-.pastille-carte.emoji.vu { opacity: 0.45; filter: grayscale(1); }
+/* Points « à voir » : bien visibles sur la carte, coche verte si déjà vu */
+.pastille-carte.a-voir {
+  position: relative; width: 36px; height: 36px; border-width: 3px; font-size: 19px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.coche-carte {
+  position: absolute; right: -5px; bottom: -5px; width: 17px; height: 17px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: #2E8B57; border: 2px solid #FFFFFF; color: #FFFFFF; font-size: 10px; font-weight: 900;
+}
 
 /* Valise */
 .titre-rubrique { margin: 10px 4px 0; font-size: 16px; }

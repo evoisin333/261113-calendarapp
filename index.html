@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
   <!-- ?v=… : numéro de version, à changer à chaque mise à jour (sinon le téléphone garde l'ancien fichier) -->
-  <link rel="stylesheet" href="style.css?v=2026-12-17-v7">
+  <link rel="stylesheet" href="style.css?v=2026-12-17-v9">
 </head>
 <body>
 
@@ -551,14 +551,10 @@
         <input id="v-champ-nom-point" placeholder="Nom (ex. Jardin Majorelle)" maxlength="120" autocomplete="off" aria-label="Nom">
       </div>
       <div id="v-choix-categorie-point" class="puces"></div>
-      <div class="entete-section">
-        <p class="etiquette">Description</p>
-        <button type="button" id="v-bouton-wikipedia" class="lien">Résumé Wikipédia</button>
-      </div>
+      <p class="etiquette">Description</p>
       <div class="groupe">
         <textarea id="v-champ-description" placeholder="Ce qu'il y a à voir, conseils…" maxlength="5000" rows="6" aria-label="Description"></textarea>
       </div>
-      <p id="v-note-wikipedia" class="note"></p>
       <p id="v-source-point" class="note"></p>
       <div class="groupe">
         <label class="ligne-groupe">Déjà vu
@@ -567,7 +563,12 @@
         <input id="v-champ-lien-point" type="url" placeholder="Lien (site, billetterie…)" maxlength="500" autocomplete="off" aria-label="Lien">
       </div>
       <a id="v-ouvrir-lien-point" class="lien lien-externe" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le lien ↗</a>
-      <p class="etiquette">Sur la carte (facultatif) : touche la carte pour placer l'étoile</p>
+      <p class="etiquette">Sur la carte (facultatif) : cherche l'endroit ou touche la carte</p>
+      <div class="recherche-lieu">
+        <input id="v-champ-recherche-point" type="search" placeholder="Nom, adresse…" enterkeyhint="search" autocomplete="off" aria-label="Chercher l'endroit sur la carte">
+        <button type="button" id="v-chercher-point" class="bouton-clair">Chercher</button>
+      </div>
+      <div id="v-resultats-point" class="resultats-lieu"></div>
       <div id="v-carte-form-point" class="carte-formulaire"></div>
       <button type="button" id="v-retirer-position" class="lien" hidden>Retirer de la carte</button>
       <p id="v-erreur-point" class="erreur"></p>
@@ -844,7 +845,7 @@
   </div>
   <div id="v-rangement-apercu" hidden><div id="v-carte-apercu" class="carte-apercu"></div></div>
 
-  <script src="config.js?v=2026-12-17-v7"></script>
+  <script src="config.js?v=2026-12-17-v9"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"
           integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/rrule@2.8.1/dist/es5/rrule.min.js"
@@ -860,10 +861,10 @@
           integrity="sha384-IoWWTl5788WGfhuiVj3pVNcO+keGpOmkklBgW51lS80OOxTWpCP3Y0rpwD5nuubf" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/rrule@7.1.5/global.js"
           integrity="sha384-qDlTn7aedGX/dP8oNjTvOY1u7rSJMmGFc1UylHS9Zed/AUc77adbybZF4jzd1L/6" crossorigin="anonymous"></script>
-  <script src="app.js?v=2026-12-17-v7"></script>
-  <script src="remboursements.js?v=2026-12-17-v7"></script>
+  <script src="app.js?v=2026-12-17-v9"></script>
+  <script src="remboursements.js?v=2026-12-17-v9"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="voyages.js?v=2026-12-17-v7"></script>
+  <script src="voyages.js?v=2026-12-17-v9"></script>
 </body>
 </html>

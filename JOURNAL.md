@@ -213,6 +213,14 @@ Pour chaque choix : la raison, l'alternative écartée et la limite que ça indu
 - 📊 **Statistiques** (bouton sur l'accueil des voyages) : voyages, pays (drapeaux), nuits, km parcourus, km de rando, dénivelé, puis le détail par voyage. Nouvelle colonne `lieux.pays` (code à 2 lettres) remplie à la recherche d'un lieu. Limite : les km sont à vol d'oiseau entre les étapes (pas la route réelle) ; « Compléter les pays » envoie la position de chaque lieu sans pays à OpenStreetMap, un par seconde.
 - 🖨️ **Carnet à imprimer** : un aperçu plein écran (titre, dates, carte, étapes avec logements, randos et « vus », carnet de bord avec photos, total du budget), puis l'impression du téléphone, qui sait faire un PDF. Raison : aucune bibliothèque PDF à ajouter. Alternative écartée : fabriquer le PDF dans l'appli (grosse bibliothèque). Limite : la mise en page dépend du navigateur ; hors connexion, ni carte ni photos.
 
+## Voyages : points « à voir » placés à la main (17/12/2026)
+
+- 📍 **Bouton « Chercher » dans le formulaire d'un point** (Nominatim, comme pour les logements), en plus de toucher la carte. Raison : les points sans position n'apparaissaient pas sur la carte du lieu, sans qu'on le voie. Limite : 1 recherche par seconde, le texte cherché est envoyé à OpenStreetMap.
+- **« 📍 pas sur la carte »** sous le nom d'un point sans position, dans la liste.
+- **Bouton « Résumé Wikipédia » retiré** (choix d'Emma : descriptions écrites à la main). Alternative écartée : prendre la position de l'article Wikipédia. Les descriptions déjà importées gardent leur lien source (obligatoire avec la licence CC BY-SA) ; « Retirer » l'enlève si le texte a été réécrit.
+- **Les « À voir » restent seulement sur la carte du lieu**, pas sur celle du voyage. Raison : la carte du voyage deviendrait illisible avec plusieurs étapes.
+- 👀 **Points « à voir » plus visibles** : rond blanc plus grand (36 px), bordé de la couleur du voyage, au-dessus des autres marques. Déjà vu = petite coche verte, au lieu d'un emoji pâle et gris qu'on ne voyait presque pas sur la carte. Même pastille dans la liste.
+
 ## Idées pour la v2 💡
 
 - **Widget** : impossible pour une appli web (ni iPhone ni Android) ; avec l'abonnement `.ics`, le widget du Calendrier Apple afficherait nos événements. Alternative écartée : appli native (compte développeur Apple payant).

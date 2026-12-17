@@ -449,6 +449,17 @@ function icone(couleur, texte, classe = "") {
   return L.divIcon({ html: pastille, className: "epingle-v", iconSize: [28, 28], iconAnchor: [14, 14] });
 }
 
+// Point « à voir » : rond blanc plus grand, bordé de la couleur du voyage ; déjà vu = petite coche verte
+function pastillePoint(p, couleur) {
+  const pastille = el("span", "pastille-carte emoji a-voir", emojiDe(CATEGORIES_AVOIR[p.categorie ?? "autre"]));
+  pastille.style.borderColor = couleur;
+  if (p.deja_vu) pastille.append(el("span", "coche-carte", "✓"));
+  return pastille;
+}
+function iconePoint(p, couleur) {
+  return L.divIcon({ html: pastillePoint(p, couleur), className: "epingle-v", iconSize: [36, 36], iconAnchor: [18, 18] });
+}
+
 // Logements, randonnées… : un emoji dans un rond blanc
 function iconeEmoji(emoji) { return icone("#FFFFFF", emoji, "emoji"); }
 
@@ -789,7 +800,7 @@ function afficherLieu() {
   const coords = [position];
   for (const p of points.filter((x) => x.latitude !== null)) {
     const marque = L.marker([p.latitude, p.longitude], {
-      icon: icone("#FFFFFF", emojiDe(CATEGORIES_AVOIR[p.categorie ?? "autre"]), `emoji${p.deja_vu ? " vu" : ""}`), title: p.nom,
+      icon: iconePoint(p, v.couleur), title: p.nom, zIndexOffset: 500,
     });
     marque.on("click", () => ouvrirPoint(p));
     marque.addTo(c.calque);
@@ -866,8 +877,9 @@ function lignePoint(p) {
   const ouvrir = bouton("ouvrir-point", null, () => ouvrirPoint(p));
   const texte = el("span", "texte-carte");
   texte.append(el("strong", null, p.nom));
+  if (p.latitude === null) texte.append(el("span", "detail", "📍 pas sur la carte"));
   if (p.description) texte.append(el("span", "detail deux-lignes", p.description));
-  const etoile = el("span", `pastille-carte emoji${p.deja_vu ? " vu" : ""}`, emojiDe(CATEGORIES_AVOIR[p.categorie ?? "autre"]));
+  const etoile = pastillePoint(p, voyageDe(lieuDe(p.lieu_id)?.voyage_id)?.couleur ?? "#FFFFFF");
   ouvrir.append(etoile, texte);
   // Coche « Déjà vu » sans ouvrir la fiche
   const vu = bouton("coche-vu", p.deja_vu ? "✓" : "", async () => {
@@ -1491,13 +1503,13 @@ $("v-supprimer-lieu").addEventListener("click", async () => {
 });
 
 
-// ---------- Formulaire : un point « à voir » (avec le résumé Wikipédia) ----------
+// ---------- Formulaire : un point « à voir » ----------
 
 const fenetrePoint = $("v-fenetre-point");
 let pointEnCours = null;
 let positionPoint = null;
 let marquePoint = null;
-let sourcePoint = null;   // lien de l'article Wikipédia (crédit)
+let sourcePoint = null;   // lien Wikipédia des anciennes descriptions (crédit CC BY-SA, gardé tant que le texte est là)
 
 function placerPoint(position, zoom) {
   positionPoint = position ? { lat: Number(position.lat.toFixed(6)), lng: Number(position.lng.toFixed(6)) } : null;
@@ -1536,7 +1548,6 @@ function ouvrirPoint(p) {
   remplirPuces($("v-choix-categorie-point"), "v-categorie-point", Object.entries(CATEGORIES_AVOIR), p?.categorie ?? filtreAVoir.categorie ?? "monument");
   sourcePoint = p?.source_description ?? null;
   majSource();
-  $("v-note-wikipedia").textContent = "";
   $("v-erreur-point").textContent = "";
   $("v-supprimer-point").hidden = !p;
   preparerSuppression($("v-supprimer-point"), "Supprimer");
@@ -1550,34 +1561,9 @@ function ouvrirPoint(p) {
 }
 
 $("v-retirer-position").addEventListener("click", () => placerPoint(null));
-
-// Résumé Wikipédia : l'API officielle de Wikipédia (Action API, origin=* pour un appel depuis l'appli)
-$("v-bouton-wikipedia").addEventListener("click", async () => {
-  if (!verifierEnLigne()) return;
-  const nom = $("v-champ-nom-point").value.trim();
-  const note = $("v-note-wikipedia");
-  if (!nom) { note.textContent = "Écris d'abord le nom (ex. Jardin Majorelle)."; return; }
-  const l = lieuDe(pointEnCours?.lieu_id ?? etat.lieuId);
-  note.textContent = "Recherche sur Wikipédia…";
-  try {
-    const params = new URLSearchParams({
-      action: "query", format: "json", formatversion: "2", origin: "*", redirects: "1",
-      generator: "search", gsrsearch: `${nom} ${l?.nom ?? ""}`.trim(), gsrlimit: "1",
-      prop: "extracts|info", exintro: "1", explaintext: "1", exsentences: "3", inprop: "url",
-    });
-    const reponse = await fetch(`https://fr.wikipedia.org/w/api.php?${params}`);
-    if (!reponse.ok) throw new Error(`erreur ${reponse.status}`);
-    const page = (await reponse.json()).query?.pages?.[0];
-    if (!page?.extract) { note.textContent = "Aucun article trouvé. Tu peux écrire la description toi-même."; return; }
-    const champ = $("v-champ-description");
-    const ancien = champ.value.trim();
-    champ.value = `${page.extract.trim()}${ancien ? `\n\n${ancien}` : ""}`.slice(0, 5000);
-    sourcePoint = lienSur(page.fullurl);
-    majSource();
-    note.textContent = `Article : « ${page.title} ». Vérifie que c'est le bon, tout reste modifiable.`;
-  } catch (erreur) {
-    note.textContent = `Wikipédia ne répond pas : ${texteErreur(erreur)}`;
-  }
+brancherRecherche("v-champ-recherche-point", "v-chercher-point", "v-resultats-point", (res) => {
+  if (!$("v-champ-nom-point").value.trim()) $("v-champ-nom-point").value = res.nom.slice(0, 120);
+  placerPoint({ lat: Number(res.lat), lng: Number(res.lon) }, 16);
 });
 
 $("v-enregistrer-point").addEventListener("click", async () => {
