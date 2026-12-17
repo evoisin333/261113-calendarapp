@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
   <!-- ?v=… : numéro de version, à changer à chaque mise à jour (sinon le téléphone garde l'ancien fichier) -->
-  <link rel="stylesheet" href="style.css?v=2026-12-16-v1">
+  <link rel="stylesheet" href="style.css?v=2026-12-17-v2">
 </head>
 <body>
 
@@ -171,10 +171,27 @@
           <button id="v-ouvrir-programme" class="bouton-large">🗺️ Programme du jour</button>
           <div class="bloc-section">
             <div class="entete-section">
+              <h3>Logement</h3>
+              <button id="v-ajouter-logement" class="lien">Ajouter</button>
+            </div>
+            <div id="v-liste-logements" class="liste-a-voir"></div>
+          </div>
+          <div class="bloc-section">
+            <div class="entete-section">
               <h3 id="v-titre-a-voir">À voir</h3>
               <button id="v-ajouter-point" class="lien">Ajouter</button>
             </div>
             <div id="v-liste-a-voir" class="liste-a-voir"></div>
+          </div>
+          <div class="bloc-section">
+            <div class="entete-section">
+              <h3 id="v-titre-randos">Randonnées</h3>
+              <!-- pas de filtre de type : l'iPhone grise parfois les .gpx quand on en met un -->
+              <label class="lien v-bouton-gpx">Ajouter (GPX)
+                <input type="file" id="v-champ-gpx" hidden>
+              </label>
+            </div>
+            <div id="v-liste-randos" class="liste-a-voir"></div>
           </div>
           <div class="bloc-section">
             <div class="entete-section">
@@ -576,6 +593,14 @@
         <div class="ligne-champ"><span>Lien</span><input id="v-champ-lien-resa" type="url" maxlength="500" placeholder="https://…" autocomplete="off"></div>
       </div>
       <a id="v-ouvrir-lien-resa" class="lien lien-externe" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le lien ↗</a>
+      <p class="etiquette">Sur la carte (facultatif) : cherche l'adresse ou touche la carte</p>
+      <div class="recherche-lieu">
+        <input id="v-champ-recherche-resa" type="search" placeholder="Nom de l'hôtel, adresse…" enterkeyhint="search" autocomplete="off" aria-label="Chercher l'endroit sur la carte">
+        <button type="button" id="v-chercher-resa" class="bouton-clair">Chercher</button>
+      </div>
+      <div id="v-resultats-resa" class="resultats-lieu"></div>
+      <div id="v-carte-form-resa" class="carte-formulaire"></div>
+      <button type="button" id="v-retirer-position-resa" class="lien" hidden>Retirer de la carte</button>
       <div class="groupe">
         <div class="ligne-champ ligne-prix"><span>Prix</span><input id="v-champ-montant-resa" inputmode="decimal" placeholder="0,00" autocomplete="off"><input id="v-champ-devise-resa" list="v-liste-devises" maxlength="3" autocapitalize="characters" autocomplete="off" aria-label="Devise"></div>
         <label class="ligne-groupe">Déjà payé
@@ -645,6 +670,29 @@
     </div>
   </dialog>
 
+  <!-- Une randonnée (importée d'un GPX) -->
+  <dialog id="v-fenetre-rando" class="fenetre-pleine">
+    <form class="formulaire" method="dialog">
+      <div class="entete-formulaire">
+        <button type="button" class="discret" data-v-fermer>Annuler</button>
+        <h2 id="v-titre-fenetre-rando" class="titre-fenetre" tabindex="-1" autofocus>Randonnée</h2>
+        <button type="button" id="v-enregistrer-rando" class="bouton-clair">Enregistrer</button>
+      </div>
+      <p id="v-dans-lieu-rando" class="note"></p>
+      <div id="v-carte-form-rando" class="carte-formulaire"></div>
+      <p id="v-stats-rando" class="stats-rando"></p>
+      <div class="groupe">
+        <input id="v-champ-nom-rando" placeholder="Nom de la randonnée" maxlength="120" autocomplete="off" aria-label="Nom">
+        <div class="ligne-champ"><span>Date</span><input type="date" id="v-champ-jour-rando"></div>
+        <input id="v-champ-lien-rando" type="url" placeholder="Lien Komoot (facultatif)" maxlength="500" autocomplete="off" aria-label="Lien">
+      </div>
+      <a id="v-ouvrir-lien-rando" class="lien lien-externe" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le lien ↗</a>
+      <p class="note">Depuis Komoot : ouvre la rando, exporte-la en fichier GPX et enregistre-le (sur iPhone : dans Fichiers), puis « Ajouter (GPX) » dans le lieu. Seul le tracé est importé (pas les photos ni les Highlights).</p>
+      <p id="v-erreur-rando" class="erreur"></p>
+      <button type="button" id="v-supprimer-rando" class="danger-large">Supprimer la randonnée</button>
+    </form>
+  </dialog>
+
   <!-- Visionneuse de photos -->
   <dialog id="v-visionneuse" class="visionneuse">
     <div class="haut-visionneuse">
@@ -659,7 +707,7 @@
     </div>
   </dialog>
 
-  <script src="config.js?v=2026-12-16-v1"></script>
+  <script src="config.js?v=2026-12-17-v2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"
           integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/rrule@2.8.1/dist/es5/rrule.min.js"
@@ -675,10 +723,10 @@
           integrity="sha384-IoWWTl5788WGfhuiVj3pVNcO+keGpOmkklBgW51lS80OOxTWpCP3Y0rpwD5nuubf" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/rrule@7.1.5/global.js"
           integrity="sha384-qDlTn7aedGX/dP8oNjTvOY1u7rSJMmGFc1UylHS9Zed/AUc77adbybZF4jzd1L/6" crossorigin="anonymous"></script>
-  <script src="app.js?v=2026-12-16-v1"></script>
-  <script src="remboursements.js?v=2026-12-16-v1"></script>
+  <script src="app.js?v=2026-12-17-v2"></script>
+  <script src="remboursements.js?v=2026-12-17-v2"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="voyages.js?v=2026-12-16-v1"></script>
+  <script src="voyages.js?v=2026-12-17-v2"></script>
 </body>
 </html>

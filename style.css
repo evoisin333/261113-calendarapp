@@ -711,3 +711,15 @@ dialog.feuille[open] { display: flex; }
 .ligne-piece { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; }
 .ligne-piece a { flex: 1; min-width: 0; color: var(--texte); text-decoration: none; overflow-wrap: anywhere; }
 .lien-externe { margin-top: -6px; font-size: 15px; font-weight: 600; text-decoration: none; }
+
+/* Logements et randonnées : lignes sous une étape, icônes sur la carte */
+.ligne-secondaire {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; border-radius: 14px;
+  background: var(--carte); color: var(--texte); text-align: left;
+}
+.liste-lieux .ligne-secondaire { width: calc(100% - 28px); margin-left: 28px; }
+.ligne-secondaire .texte-carte strong { font-size: 15px; }
+.emoji-ligne { flex: none; width: 28px; text-align: center; font-size: 20px; }
+.pastille-carte.emoji { border-color: var(--separateur); font-size: 15px; }
+.stats-rando { margin: 0 4px; font-size: 16px; font-weight: 700; }
+.stats-rando:empty { display: none; }

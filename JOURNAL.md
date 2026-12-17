@@ -170,6 +170,18 @@ Pour chaque choix : la raison, l'alternative écartée et la limite que ça indu
 - 📴 **Hors connexion : lecture seule**, avec une copie des textes sur le téléphone (effacée à la déconnexion). Photos, pièces jointes et fond de carte indisponibles sans réseau.
 - 🧪 **Testé ici** dans Chrome à la taille d'un iPhone, avec une fausse base : création, recherche, Wikipédia, programme, réservation, photos, suppression, hors connexion. Reste à tester sur vos deux téléphones (surtout les liens Google Maps).
 
+## Voyages : randonnées et logements sur la carte (17/12/2026)
+
+- 🥾 **Randonnées importées depuis un fichier GPX** (export Komoot), rattachées à un lieu (`sql/09_randonnees_logements.sql`). Raison : Komoot n'a pas d'API publique, l'accès est réservé à ses partenaires. Alternative écartée : les outils non officiels (ils demandent le mot de passe Komoot et cassent quand Komoot change). Limite : on exporte et on importe chaque rando à la main ; la région de départ doit être débloquée dans Komoot pour exporter.
+- **Le GPX est lu dans le téléphone, sans bibliothèque** : distance (formule de haversine), dénivelé positif (on ignore les variations de moins de 3 m, le bruit du GPS) et tracé allégé à 1 000 points au plus. Testé : 9,4 km pour 9 373 m attendus, 304 m de dénivelé pour 300 m réels avec ±2 m de bruit.
+- **Tracé gardé dans la base, pas le fichier GPX.** Raison : visible hors connexion et presque aucune place prise. Limite : on ne peut pas réexporter le GPX d'origine depuis l'appli (il reste dans Komoot).
+- **Date de la rando** : celle du fichier seulement si elle tombe pendant le séjour (un itinéraire planifié porte la date de l'export), sinon la date d'arrivée dans le lieu. Modifiable.
+- 🛏️ **Un logement = une réservation de type Logement qu'on peut placer sur la carte** (latitude et longitude facultatives sur les réservations). Raison : une seule saisie, qui apparaît dans Réservations, dans le budget et sur la carte. Alternative écartée : une table de logements à part (doublon avec les réservations).
+- **« Ajouter » dans la partie Logement d'un lieu** ouvre une réservation déjà réglée sur Logement, sur ce lieu et sur ses dates. Une réservation déjà saisie se place après coup (recherche d'adresse ou toucher la carte).
+- **Icônes sur les cartes** : chiffres pour les étapes, 🥾 au départ d'une rando (avec son tracé), 🛏️ pour un logement (et l'icône du type pour les autres réservations placées). Les étapes restent au-dessus quand elles se chevauchent ; il suffit de zoomer.
+- **Sous chaque étape, dans Lieux** : une ligne par logement et par randonnée.
+- **Voyage sans lieu** : la liste « Lieu » d'une réservation affiche « Aucun lieu : ajoute-les dans l'onglet Lieux ».
+
 ## Idées pour la v2 💡
 
 - **Widget** : impossible pour une appli web (ni iPhone ni Android) ; avec l'abonnement `.ics`, le widget du Calendrier Apple afficherait nos événements. Alternative écartée : appli native (compte développeur Apple payant).

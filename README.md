@@ -83,6 +83,8 @@ Pour changer de version : changer le numéro **et** l'empreinte dans `index.html
 - **Programme du jour : liens Google Maps** (`google.com/maps/dir/?api=1…`), sans clé. Rien n'est envoyé à Google tant qu'on ne touche pas le bouton. Sans point de départ : Google part de la position du téléphone. 4 arrêts maximum par lien (3 étapes + la destination, limite de Google Maps dans un navigateur de téléphone) ; en transports en commun, un lien par arrêt.
 - **Fichiers** : espace privé `voyages` (un dossier par voyage). Photos réduites à 2048 px + une miniature (≈ 600 à 800 Ko par photo) ; pièces jointes en PDF ou photo, 5 Mo maximum. Le 1 Go gratuit de Supabase est partagé avec les documents de remboursement : un peu plus de 1 000 photos.
 - **Heures des réservations** : heure locale de l'endroit (comme sur le bon), sans fuseau.
+- **Randonnées : fichier GPX** (ex. exporté depuis Komoot), lu dans le téléphone. Seul le tracé est importé (pas les photos ni les Highlights). Komoot n'a pas d'API publique (réservée à ses partenaires) : pas de connexion directe. Pour exporter un GPX, la région de départ doit être débloquée dans le compte Komoot.
+- **Logements sur la carte** : une réservation (souvent un logement) peut être placée en cherchant son adresse (Nominatim) ou en touchant la carte.
 
 ## 💡 Bon à savoir
 

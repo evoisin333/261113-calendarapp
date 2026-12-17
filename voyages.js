@@ -44,7 +44,7 @@ const TABLES = {
   voyages: ["voyages", "id"], taux: ["taux_devises", "voyage_id,devise"], lieux: ["lieux", "id"],
   photos: ["photos_lieux", "id"], points: ["points_a_voir", "id"], moments: ["moments", "id"],
   arrets: ["arrets_moment", "moment_id,point_id"], reservations: ["reservations", "id"],
-  pieces: ["pieces_jointes", "id"], depenses: ["depenses_voyage", "id"],
+  pieces: ["pieces_jointes", "id"], depenses: ["depenses_voyage", "id"], randos: ["randonnees", "id"],
 };
 
 let donnees = videDonnees();
@@ -57,7 +57,7 @@ const pile = [];
 let affichage = lireReglage("affichageVoyages", "carte");   // « Carte » ou « Liste » sur l'accueil
 
 function videDonnees() {
-  return { voyages: [], taux: [], lieux: [], photos: [], points: [], moments: [], arrets: [], reservations: [], pieces: [], depenses: [] };
+  return { voyages: [], taux: [], lieux: [], photos: [], points: [], moments: [], arrets: [], reservations: [], pieces: [], depenses: [], randos: [] };
 }
 
 
@@ -184,6 +184,21 @@ function depensesDe(voyageId) {
     .sort((a, b) => (b.jour ?? "").localeCompare(a.jour ?? "") || b.id - a.id);
 }
 function piecesDe(reservationId) { return donnees.pieces.filter((p) => p.reservation_id === reservationId); }
+function randosDe(lieuId) {
+  return donnees.randos.filter((r) => r.lieu_id === lieuId).sort((a, b) => (a.jour ?? "9999").localeCompare(b.jour ?? "9999") || a.id - b.id);
+}
+function logementsDe(lieuId) { return donnees.reservations.filter((r) => r.lieu_id === lieuId && r.type === "logement"); }
+const iconeType = (type) => TYPES_RESA[type].split(" ")[0];
+
+// Tracé lu dans la base : on ne garde que des paires de nombres
+function traceSure(trace) {
+  return Array.isArray(trace) ? trace.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
+}
+const fmtKm = new Intl.NumberFormat("fr-BE", { maximumFractionDigits: 1 });
+function resumeRando(r) {
+  return [r.distance_m !== null ? `${fmtKm.format(r.distance_m / 1000)} km` : "", r.denivele_m !== null ? `↗ ${r.denivele_m} m` : "",
+    r.jour ? fmtJourMois.format(versDate(r.jour)) : ""].filter(Boolean).join(" · ");
+}
 
 // À venir, en cours, ou souvenir
 function statut(voyage) {
@@ -286,6 +301,8 @@ function majLectureSeuleVoyages() {
     $(id).classList.toggle("eteint", horsLigne);
   }
   document.querySelector(".v-bouton-photo").classList.toggle("eteint", horsLigne);
+  document.querySelector(".v-bouton-gpx").classList.toggle("eteint", horsLigne);
+  $("v-ajouter-logement").classList.toggle("eteint", horsLigne);
 }
 
 // Écrit dans la base puis recharge ; renvoie l'erreur (texte) ou null
@@ -378,6 +395,30 @@ function icone(couleur, texte, classe = "") {
   const pastille = el("span", `pastille-carte ${classe}`, texte);
   pastille.style.background = couleur;
   return L.divIcon({ html: pastille, className: "epingle-v", iconSize: [28, 28], iconAnchor: [14, 14] });
+}
+
+// Logements, randonnées… : un emoji dans un rond blanc
+function iconeEmoji(emoji) { return icone("#FFFFFF", emoji, "emoji"); }
+
+// Randonnées (tracé + 🥾 au départ) et réservations placées (🛏️ logement…) sur une carte.
+// Renvoie les points à garder dans le cadrage.
+function dessinerExtras(c, couleur, randos, reservations) {
+  const coords = [];
+  for (const r of randos) {
+    const trace = traceSure(r.trace);
+    if (trace.length < 2) continue;
+    const ligne = L.polyline(trace, { color: couleur, weight: 4, opacity: 0.85 }).addTo(c.calque);
+    ligne.on("click", () => ouvrirRando(r));
+    const depart = L.marker(trace[0], { icon: iconeEmoji("🥾"), title: r.nom }).addTo(c.calque);
+    depart.on("click", () => ouvrirRando(r));
+    coords.push(trace[0], trace[trace.length - 1]);
+  }
+  for (const r of reservations.filter((x) => x.latitude !== null)) {
+    const marque = L.marker([r.latitude, r.longitude], { icon: iconeEmoji(iconeType(r.type)), title: r.titre }).addTo(c.calque);
+    marque.on("click", () => ouvrirReservation(r));
+    coords.push([r.latitude, r.longitude]);
+  }
+  return coords;
 }
 
 // Recadre la carte sur des points [lat, lng] (après que le conteneur a sa taille)
@@ -555,11 +596,13 @@ function afficherLieuxDuVoyage(v) {
   const points = lieux.map((l) => [l.latitude, l.longitude]);
   if (points.length > 1) L.polyline(points, { color: v.couleur, weight: 3, dashArray: "6 8" }).addTo(c.calque);
   lieux.forEach((l, i) => {
-    const marque = L.marker([l.latitude, l.longitude], { icon: icone(v.couleur, String(i + 1)), title: l.nom });
+    // Les étapes restent au-dessus des icônes (logement, rando) quand elles se chevauchent
+    const marque = L.marker([l.latitude, l.longitude], { icon: icone(v.couleur, String(i + 1)), title: l.nom, zIndexOffset: 1000 });
     marque.on("click", () => allerA({ ecran: "lieu", lieuId: l.id }));
     marque.addTo(c.calque);
   });
-  cadrer(c, points, 12);
+  const extras = dessinerExtras(c, v.couleur, lieux.flatMap((l) => randosDe(l.id)), reservationsDe(v.id));
+  cadrer(c, [...points, ...extras], 12);
 
   const liste = $("v-liste-lieux");
   if (!lieux.length) {
@@ -581,12 +624,30 @@ function afficherLieuxDuVoyage(v) {
     texte.append(el("strong", null, l.nom), el("span", "detail", details));
     ligne.append(numero, texte);
     elements.push(ligne);
+    // Sous l'étape : ses logements et ses randonnées
+    for (const r of logementsDe(l.id)) {
+      elements.push(ligneSecondaire("🛏️", r.titre, quandReservation(r), () => ouvrirReservation(r)));
+    }
+    for (const r of randosDe(l.id)) {
+      elements.push(ligneSecondaire("🥾", r.nom, resumeRando(r), () => ouvrirRando(r)));
+    }
   });
   liste.replaceChildren(...elements);
 }
 
 
-// ---------- Écran 3 : un lieu (à voir, photos) ----------
+// Petite ligne sous une étape (logement, randonnée)
+function ligneSecondaire(emoji, titre, detail, quandClic) {
+  const ligne = bouton("ligne-secondaire", null, quandClic);
+  const texte = el("span", "texte-carte");
+  texte.append(el("strong", null, titre));
+  if (detail) texte.append(el("span", "detail", detail));
+  ligne.append(el("span", "emoji-ligne", emoji), texte);
+  return ligne;
+}
+
+
+// ---------- Écran 3 : un lieu (logement, à voir, randonnées, photos) ----------
 
 function afficherLieu() {
   const l = lieuDe(etat.lieuId);
@@ -616,7 +677,22 @@ function afficherLieu() {
     marque.addTo(c.calque);
     coords.push([p.latitude, p.longitude]);
   }
+  coords.push(...dessinerExtras(c, v.couleur, randosDe(l.id), donnees.reservations.filter((r) => r.lieu_id === l.id)));
   cadrer(c, coords, 15);
+
+  // Logement(s)
+  const logements = logementsDe(l.id);
+  $("v-liste-logements").replaceChildren(...(logements.length
+    ? logements.map((r) => ligneSecondaire("🛏️", r.titre,
+        [quandReservation(r), r.latitude === null ? "pas encore sur la carte" : ""].filter(Boolean).join(" · "), () => ouvrirReservation(r)))
+    : [el("p", "note", "Hôtel, riad, appartement… touche « Ajouter ».")]));
+
+  // Randonnées
+  const randos = randosDe(l.id);
+  $("v-titre-randos").textContent = randos.length ? `Randonnées · ${randos.length}` : "Randonnées";
+  $("v-liste-randos").replaceChildren(...(randos.length
+    ? randos.map((r) => ligneSecondaire("🥾", r.nom, resumeRando(r), () => ouvrirRando(r)))
+    : [el("p", "note", "Importe un fichier GPX (ex. exporté depuis Komoot).")]));
 
   // À voir
   const vus = points.filter((p) => p.deja_vu).length;
@@ -673,6 +749,10 @@ function lignePoint(p) {
 
 $("v-modifier-lieu").addEventListener("click", () => ouvrirLieu(lieuDe(etat.lieuId)));
 $("v-ajouter-point").addEventListener("click", () => ouvrirPoint(null));
+$("v-ajouter-logement").addEventListener("click", () => {
+  const l = lieuDe(etat.lieuId);
+  ouvrirReservation(null, { type: "logement", lieu_id: l.id, debutJour: l.arrivee, finJour: l.depart });
+});
 $("v-ouvrir-programme").addEventListener("click", () => allerA({ ecran: "programme", jour: null }));
 
 
@@ -1176,41 +1256,42 @@ function ouvrirLieu(l) {
 }
 
 // Recherche Nominatim : seulement quand on appuie sur « Chercher », 1 recherche par seconde au plus
-async function chercherLieu() {
-  const texte = $("v-champ-recherche-lieu").value.trim();
-  const zone = $("v-resultats-lieu");
-  if (texte.length < 2) return;
-  const b = $("v-chercher-lieu");
-  b.disabled = true;
-  const attente = 1100 - (Date.now() - derniereRecherche);
-  if (attente > 0) await pause(attente);
-  derniereRecherche = Date.now();
-  zone.replaceChildren(el("p", "note", "Recherche…"));
-  try {
-    const params = new URLSearchParams({ q: texte, format: "jsonv2", limit: "5", "accept-language": "fr" });
-    const reponse = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
-    if (!reponse.ok) throw new Error(`erreur ${reponse.status}`);
-    const resultats = await reponse.json();
-    if (!resultats.length) { zone.replaceChildren(el("p", "note", "Rien trouvé. Essaie autrement, ou touche la carte.")); return; }
-    zone.replaceChildren(...resultats.map((res) => {
-      const ligne = bouton("resultat-lieu", null, () => {
-        if (!$("v-champ-nom-lieu").value.trim()) $("v-champ-nom-lieu").value = (res.name || res.display_name.split(",")[0]).slice(0, 100);
-        placerLieu({ lat: Number(res.lat), lng: Number(res.lon) }, 11);
-        zone.replaceChildren();
-      });
-      const nom = res.name || res.display_name.split(",")[0];
-      ligne.append(el("strong", null, nom), el("span", "detail", res.display_name));
-      return ligne;
-    }));
-  } catch (erreur) {
-    zone.replaceChildren(el("p", "erreur", `Recherche impossible : ${texteErreur(erreur)}`));
-  } finally {
-    b.disabled = false;
-  }
+// Branche un champ + bouton « Chercher » + zone de résultats ; quandChoisi(resultat) au toucher
+function brancherRecherche(idChamp, idBouton, idZone, quandChoisi) {
+  const chercher = async () => {
+    const texte = $(idChamp).value.trim();
+    const zone = $(idZone);
+    if (texte.length < 2) return;
+    const b = $(idBouton);
+    b.disabled = true;
+    const attente = 1100 - (Date.now() - derniereRecherche);   // 1 recherche par seconde au plus (toute l'appli)
+    if (attente > 0) await pause(attente);
+    derniereRecherche = Date.now();
+    zone.replaceChildren(el("p", "note", "Recherche…"));
+    try {
+      const params = new URLSearchParams({ q: texte, format: "jsonv2", limit: "5", "accept-language": "fr" });
+      const reponse = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
+      if (!reponse.ok) throw new Error(`erreur ${reponse.status}`);
+      const resultats = await reponse.json();
+      if (!resultats.length) { zone.replaceChildren(el("p", "note", "Rien trouvé. Essaie autrement, ou touche la carte.")); return; }
+      zone.replaceChildren(...resultats.map((res) => {
+        const nom = res.name || res.display_name.split(",")[0];
+        const ligne = bouton("resultat-lieu", null, () => { quandChoisi({ ...res, nom }); zone.replaceChildren(); });
+        ligne.append(el("strong", null, nom), el("span", "detail", res.display_name));
+        return ligne;
+      }));
+    } catch (erreur) {
+      zone.replaceChildren(el("p", "erreur", `Recherche impossible : ${texteErreur(erreur)}`));
+    } finally {
+      b.disabled = false;
+    }
+  };
+  $(idBouton).addEventListener("click", chercher);
+  $(idChamp).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); chercher(); } });
 }
-$("v-chercher-lieu").addEventListener("click", chercherLieu);
-$("v-champ-recherche-lieu").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); chercherLieu(); }
+brancherRecherche("v-champ-recherche-lieu", "v-chercher-lieu", "v-resultats-lieu", (res) => {
+  if (!$("v-champ-nom-lieu").value.trim()) $("v-champ-nom-lieu").value = res.nom.slice(0, 100);
+  placerLieu({ lat: Number(res.lat), lng: Number(res.lon) }, 11);
 });
 
 $("v-enregistrer-lieu").addEventListener("click", async () => {
@@ -1433,21 +1514,25 @@ $("v-supprimer-moment").addEventListener("click", async () => {
 const fenetreResa = $("v-fenetre-reservation");
 let resaEnCours = null;
 
-function ouvrirReservation(r) {
+// prerempli (nouvelle réservation) : { type, lieu_id, debutJour, finJour }
+function ouvrirReservation(r, prerempli = {}) {
   if (!r && !verifierEnLigne()) return;
   const v = voyageDe(r?.voyage_id ?? etat.voyageId);
   if (!v) return;
   resaEnCours = r;
-  $("v-titre-fenetre-resa").textContent = r ? "Réservation" : "Nouvelle réservation";
-  remplirPuces($("v-choix-type-resa"), "v-type-resa", Object.entries(TYPES_RESA), r?.type ?? "logement");
+  const type = r?.type ?? prerempli.type ?? "logement";
+  $("v-titre-fenetre-resa").textContent = r ? "Réservation" : (type === "logement" ? "Nouveau logement" : "Nouvelle réservation");
+  remplirPuces($("v-choix-type-resa"), "v-type-resa", Object.entries(TYPES_RESA), type);
   $("v-champ-titre-resa").value = r?.titre ?? "";
   const choixLieu = $("v-champ-lieu-resa");
-  choixLieu.replaceChildren(el("option", null, "—"), ...lieuxDe(v.id).map((l) => { const o = el("option", null, l.nom); o.value = l.id; return o; }));
+  const lieux = lieuxDe(v.id);
+  choixLieu.replaceChildren(el("option", null, lieux.length ? "—" : "Aucun lieu : ajoute-les dans l'onglet Lieux"),
+    ...lieux.map((l) => { const o = el("option", null, l.nom); o.value = l.id; return o; }));
   choixLieu.options[0].value = "";
-  choixLieu.value = r?.lieu_id ?? (etat.ecran === "lieu" ? etat.lieuId : "") ?? "";
-  $("v-champ-debut-jour").value = r?.debut?.slice(0, 10) ?? "";
+  choixLieu.value = r?.lieu_id ?? prerempli.lieu_id ?? (etat.ecran === "lieu" ? etat.lieuId : "") ?? "";
+  $("v-champ-debut-jour").value = r?.debut?.slice(0, 10) ?? prerempli.debutJour ?? "";
   $("v-champ-debut-heure").value = r?.debut ? heureDe(r.debut) : "";
-  $("v-champ-fin-jour").value = r?.fin?.slice(0, 10) ?? "";
+  $("v-champ-fin-jour").value = r?.fin?.slice(0, 10) ?? prerempli.finJour ?? "";
   $("v-champ-fin-heure").value = r?.fin ? heureDe(r.fin) : "";
   $("v-champ-code").value = r?.code ?? "";
   $("v-champ-adresse").value = r?.adresse ?? "";
@@ -1464,8 +1549,37 @@ function ouvrirReservation(r) {
   preparerSuppression($("v-supprimer-resa"), "Supprimer la réservation");
   $("v-enregistrer-resa").disabled = horsLigne;
   afficherPieces();
+  $("v-champ-recherche-resa").value = "";
+  $("v-resultats-resa").replaceChildren();
   fenetreResa.showModal();
+  // Carte : sur la réservation si elle est placée, sinon sur son lieu (ou le premier du voyage)
+  const c = carte("v-carte-form-resa", placerResa);
+  c.invalidateSize();
+  setTimeout(() => c.invalidateSize(), 200);
+  placerResa(null);
+  const lieu = lieuDe(Number(choixLieu.value)) ?? lieux[0];
+  if (r?.latitude !== null && r?.latitude !== undefined) placerResa({ lat: r.latitude, lng: r.longitude }, 16);
+  else if (lieu) c.setView([lieu.latitude, lieu.longitude], 13);
+  else c.setView([46, 8], 4);
 }
+
+let positionResa = null;
+let marqueResa = null;
+function placerResa(position, zoom) {
+  positionResa = position ? { lat: Number(position.lat.toFixed(6)), lng: Number(position.lng.toFixed(6)) } : null;
+  const c = carte("v-carte-form-resa", placerResa);
+  if (marqueResa) { marqueResa.remove(); marqueResa = null; }
+  if (positionResa) {
+    marqueResa = L.marker(positionResa, { icon: iconeEmoji(iconeType(valeurPuces("v-type-resa") ?? "autre")) }).addTo(c);
+    if (zoom) c.setView(positionResa, zoom);
+  }
+  $("v-retirer-position-resa").hidden = !positionResa;
+}
+$("v-retirer-position-resa").addEventListener("click", () => placerResa(null));
+brancherRecherche("v-champ-recherche-resa", "v-chercher-resa", "v-resultats-resa", (res) => {
+  placerResa({ lat: Number(res.lat), lng: Number(res.lon) }, 16);
+  if (!$("v-champ-adresse").value.trim()) $("v-champ-adresse").value = res.display_name.slice(0, 300);
+});
 
 // Propositions de devises : EUR et celles du voyage
 function remplirDevises(voyageId) {
@@ -1496,6 +1610,7 @@ $("v-enregistrer-resa").addEventListener("click", async () => {
     debut, fin, code: $("v-champ-code").value.trim() || null, adresse: $("v-champ-adresse").value.trim() || null,
     lien, montant, devise, paye: $("v-champ-paye").checked, paye_par: valeurPuces("v-paye-par-resa") || null,
     notes: $("v-champ-notes-resa").value.trim() || null,
+    latitude: positionResa?.lat ?? null, longitude: positionResa?.lng ?? null,
   };
   const r = await ecrire(resaEnCours
     ? client.from("reservations").update(champs).eq("id", resaEnCours.id)
@@ -1683,6 +1798,130 @@ $("v-supprimer-taux").addEventListener("click", async () => {
   const r = await ecrire(client.from("taux_devises").delete().eq("voyage_id", tauxEnCours.voyage_id).eq("devise", tauxEnCours.devise));
   if (r.erreur) { $("v-erreur-taux").textContent = `Suppression impossible : ${r.erreur}`; return; }
   fenetreTaux.close();
+});
+
+
+// ---------- Randonnées : import d'un fichier GPX (ex. Komoot) ----------
+
+const MAX_POINTS_TRACE = 1000;   // tracé allégé gardé dans la base (la base accepte jusqu'à 2000)
+const SEUIL_DENIVELE = 3;        // m : on ignore les petites variations d'altitude (bruit du GPS)
+
+// Distance entre deux points, en mètres (formule de haversine)
+function distanceM(a, b) {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
+// Lit un GPX : nom, date, distance, dénivelé positif et tracé allégé ; null si illisible
+function lireGpx(texte) {
+  const doc = new DOMParser().parseFromString(texte, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) return null;
+  let balises = [...doc.getElementsByTagName("trkpt")];
+  if (balises.length < 2) balises = [...doc.getElementsByTagName("rtept")];   // itinéraire planifié
+  const points = balises.map((p) => ({
+    lat: Number(p.getAttribute("lat")), lng: Number(p.getAttribute("lon")),
+    ele: Number(p.getElementsByTagName("ele")[0]?.textContent ?? NaN),
+    temps: p.getElementsByTagName("time")[0]?.textContent ?? "",
+  })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180);
+  if (points.length < 2) return null;
+
+  let distance = 0;
+  for (let i = 1; i < points.length; i++) distance += distanceM(points[i - 1], points[i]);
+  // Dénivelé positif : on compte une montée seulement quand elle dépasse le seuil
+  let montee = 0;
+  let reference = null;
+  for (const { ele } of points) {
+    if (!Number.isFinite(ele)) continue;
+    if (reference === null || ele < reference) reference = ele;
+    else if (ele > reference + SEUIL_DENIVELE) { montee += ele - reference; reference = ele; }
+  }
+  const avecAltitude = points.some((p) => Number.isFinite(p.ele));
+  const pas = Math.ceil(points.length / MAX_POINTS_TRACE);
+  const trace = points.filter((_, i) => i % pas === 0 || i === points.length - 1)
+    .map((p) => [Math.round(p.lat * 1e5) / 1e5, Math.round(p.lng * 1e5) / 1e5]);
+  const nom = (doc.querySelector("trk > name")?.textContent || doc.querySelector("metadata > name")?.textContent || "").trim();
+  const jour = /^\d{4}-\d{2}-\d{2}/.test(points[0].temps) ? points[0].temps.slice(0, 10) : null;
+  return { nom, jour, distance_m: Math.round(distance), denivele_m: avecAltitude ? Math.round(montee) : null, trace };
+}
+
+$("v-champ-gpx").addEventListener("change", async (e) => {
+  const fichier = e.target.files[0];
+  e.target.value = "";
+  const l = lieuDe(etat.lieuId);
+  if (!fichier || !l || !verifierEnLigne()) return;
+  if (fichier.size > 15 * 1024 * 1024) { afficherMessage("Fichier trop lourd pour un GPX."); return; }
+  const gpx = lireGpx(await fichier.text());
+  if (!gpx) { afficherMessage("Ce fichier n'est pas un GPX lisible (exporte la rando en GPX depuis Komoot)."); return; }
+  // La date du fichier n'est gardée que si elle tombe pendant le séjour (un itinéraire planifié porte la date de l'export)
+  const pendantSejour = gpx.jour && (!l.arrivee || gpx.jour >= l.arrivee) && (!l.depart || gpx.jour <= l.depart);
+  ouvrirRando(null, {
+    ...gpx, lieu_id: l.id, nom: (gpx.nom || fichier.name.replace(/\.gpx$/i, "")).slice(0, 120),
+    jour: pendantSejour ? gpx.jour : l.arrivee,
+  });
+});
+
+const fenetreRando = $("v-fenetre-rando");
+let randoEnCours = null;    // rando enregistrée, ou null
+let randoImportee = null;   // données lues dans le GPX (nouvelle rando)
+const majLienRando = brancherLien("v-champ-lien-rando", "v-ouvrir-lien-rando");
+
+function ouvrirRando(r, importee = null) {
+  randoEnCours = r;
+  randoImportee = importee;
+  const source = r ?? importee;
+  const l = lieuDe(source.lieu_id);
+  const v = l && voyageDe(l.voyage_id);
+  $("v-titre-fenetre-rando").textContent = r ? "Randonnée" : "Nouvelle randonnée";
+  $("v-dans-lieu-rando").textContent = l ? `Dans : ${l.nom} · ${v?.titre ?? ""}` : "";
+  $("v-champ-nom-rando").value = source.nom ?? "";
+  $("v-champ-jour-rando").value = source.jour ?? "";
+  $("v-champ-lien-rando").value = r?.lien ?? "";
+  majLienRando();
+  const stats = [source.distance_m !== null ? `${fmtKm.format(source.distance_m / 1000)} km` : "",
+    source.denivele_m !== null ? `↗ ${source.denivele_m} m de dénivelé positif` : "altitude absente du fichier"].filter(Boolean);
+  $("v-stats-rando").textContent = stats.join(" · ");
+  $("v-erreur-rando").textContent = "";
+  $("v-supprimer-rando").hidden = !r;
+  preparerSuppression($("v-supprimer-rando"), "Supprimer la randonnée");
+  $("v-enregistrer-rando").disabled = horsLigne;
+  fenetreRando.showModal();
+  // Aperçu du tracé
+  const c = carte("v-carte-form-rando");
+  c.calque.clearLayers();
+  const trace = traceSure(source.trace);
+  L.polyline(trace, { color: v?.couleur ?? COULEURS[0], weight: 4 }).addTo(c.calque);
+  if (trace.length) L.marker(trace[0], { icon: iconeEmoji("🥾") }).addTo(c.calque);
+  c.invalidateSize();
+  setTimeout(() => cadrer(c, trace, 16), 200);
+}
+
+$("v-enregistrer-rando").addEventListener("click", async () => {
+  if (!verifierEnLigne()) return;
+  const erreur = $("v-erreur-rando");
+  const nom = $("v-champ-nom-rando").value.trim();
+  const lien = $("v-champ-lien-rando").value.trim() || null;
+  if (!nom) { erreur.textContent = "Donne un nom à la randonnée."; return; }
+  if (lien && !lienSur(lien)) { erreur.textContent = "Le lien doit commencer par https://"; return; }
+  const champs = { nom, jour: $("v-champ-jour-rando").value || null, lien };
+  const r = await ecrire(randoEnCours
+    ? client.from("randonnees").update(champs).eq("id", randoEnCours.id)
+    : client.from("randonnees").insert({
+        ...champs, lieu_id: randoImportee.lieu_id, distance_m: randoImportee.distance_m,
+        denivele_m: randoImportee.denivele_m, trace: randoImportee.trace,
+      }));
+  if (r.erreur) { erreur.textContent = `Enregistrement impossible : ${r.erreur}`; return; }
+  fenetreRando.close();
+});
+
+$("v-supprimer-rando").addEventListener("click", async () => {
+  if (!verifierEnLigne()) return;
+  if (!confirmer($("v-supprimer-rando"), "Confirmer la suppression")) return;
+  const r = await ecrire(client.from("randonnees").delete().eq("id", randoEnCours.id));
+  if (r.erreur) { $("v-erreur-rando").textContent = `Suppression impossible : ${r.erreur}`; return; }
+  fenetreRando.close();
 });
 
 
