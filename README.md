@@ -86,7 +86,8 @@ Pour changer de version : changer le numéro **et** l'empreinte dans `index.html
 - **Randonnées : fichier GPX** (ex. exporté depuis Komoot), lu dans le téléphone. Seul le tracé est importé (pas les photos ni les Highlights). Komoot n'a pas d'API publique (réservée à ses partenaires) : pas de connexion directe. Pour exporter un GPX, la région de départ doit être débloquée dans le compte Komoot.
 - **Logements sur la carte** : une réservation (souvent un logement) peut être placée en cherchant son adresse (Nominatim) ou en touchant la carte.
 - **Étape « juste pour dormir »** (interrupteur dans la fiche du lieu) : affichée avec 🛏️ au lieu d'un numéro.
-- **Étape « sortie à la journée »** (interrupteur dans la fiche du lieu) : un aller-retour depuis l'étape d'avant, où l'on revient dormir.
+- **Étape « sortie à la journée »** (interrupteur dans la fiche du lieu) : un aller-retour depuis l'étape d'avant, où l'on revient dormir. Plusieurs sorties le même jour forment une boucle.
+- **Photos d'une randonnée** : ajoutées depuis la fiche de la rando, visibles aussi dans le lieu (marquées 🥾).
 
 ## 💡 Bon à savoir
 

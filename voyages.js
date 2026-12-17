@@ -343,6 +343,7 @@ function majLectureSeuleVoyages() {
   }
   document.querySelector(".v-bouton-photo").classList.toggle("eteint", horsLigne);
   document.querySelector(".v-bouton-gpx").classList.toggle("eteint", horsLigne);
+  document.querySelector(".v-bouton-photo-rando").classList.toggle("eteint", horsLigne);
   $("v-ajouter-logement").classList.toggle("eteint", horsLigne);
 }
 
@@ -506,6 +507,7 @@ function afficher(nouveauEcran = false) {
   ({ accueil: afficherAccueil, voyage: afficherVoyage, lieu: afficherLieu, programme: afficherProgramme })[etat.ecran]();
   defile.scrollTop = nouveauEcran ? 0 : position;
   majLectureSeuleVoyages();
+  if (fenetreRando.open && randoEnCours) afficherPhotosRando();
 }
 
 function revenirAccueil() {
@@ -769,27 +771,31 @@ function afficherLieu() {
   // Photos (miniatures demandées en une fois)
   const photos = photosDuLieu(l.id);
   $("v-titre-photos").textContent = `Photos · ${photos.length}`;
-  const grille = $("v-grille-photos");
+  remplirGrille($("v-grille-photos"), photos, true);
+}
+
+// Grille de miniatures (liens demandés en une fois) ; marquerRandos : petit 🥾 sur les photos d'une rando
+function remplirGrille(grille, photos, marquerRandos) {
   if (horsLigne) { grille.replaceChildren(el("p", "note", "Photos indisponibles hors connexion.")); return; }
   const cases = photos.map((photo, i) => {
-    const caseImage = bouton("case-photo", null, () => ouvrirVisionneuse(l.id, i));
+    const caseImage = bouton("case-photo", null, () => ouvrirVisionneuse(photos, i));
     caseImage.setAttribute("aria-label", `Photo ${i + 1}`);
     return [caseImage, photo];
   });
   grille.replaceChildren(...cases.map(([caseImage]) => caseImage));
-  if (cases.length) {
-    liensSignes(photos.map((p) => p.chemin_miniature)).then((liens) => {
-      for (const [caseImage, photo] of cases) {
-        const lien = liens.get(photo.chemin_miniature);
-        if (!lien) continue;
-        const image = el("img");
-        image.src = lien;
-        image.alt = "";
-        image.loading = "lazy";
-        caseImage.replaceChildren(image);
-      }
-    });
-  }
+  if (!cases.length) return;
+  liensSignes(photos.map((p) => p.chemin_miniature)).then((liens) => {
+    for (const [caseImage, photo] of cases) {
+      const lien = liens.get(photo.chemin_miniature);
+      if (!lien) continue;
+      const image = el("img");
+      image.src = lien;
+      image.alt = "";
+      image.loading = "lazy";
+      caseImage.replaceChildren(image);
+      if (marquerRandos && photo.randonnee_id) caseImage.append(el("span", "marque-rando", "🥾"));
+    }
+  });
 }
 
 function lignePoint(p) {
@@ -1960,6 +1966,7 @@ function ouvrirRando(r, importee = null) {
   $("v-supprimer-rando").hidden = !r;
   preparerSuppression($("v-supprimer-rando"), "Supprimer la randonnée");
   $("v-enregistrer-rando").disabled = horsLigne;
+  afficherPhotosRando();
   fenetreRando.showModal();
   // Aperçu du tracé
   const c = carte("v-carte-form-rando");
@@ -1969,6 +1976,15 @@ function ouvrirRando(r, importee = null) {
   if (trace.length) L.marker(trace[0], { icon: iconeEmoji("🥾") }).addTo(c.calque);
   c.invalidateSize();
   setTimeout(() => cadrer(c, trace, 16), 200);
+}
+
+// Photos de la rando : seulement une fois la rando enregistrée
+function afficherPhotosRando() {
+  $("v-bloc-photos-rando").hidden = !randoEnCours;
+  if (!randoEnCours) return;
+  const photos = donnees.photos.filter((p) => p.randonnee_id === randoEnCours.id).sort((a, b) => a.id - b.id);
+  $("v-titre-photos-rando").textContent = `Photos · ${photos.length}`;
+  remplirGrille($("v-grille-photos-rando"), photos, false);
 }
 
 $("v-enregistrer-rando").addEventListener("click", async () => {
@@ -1984,9 +2000,17 @@ $("v-enregistrer-rando").addEventListener("click", async () => {
     : client.from("randonnees").insert({
         ...champs, lieu_id: randoImportee.lieu_id, distance_m: randoImportee.distance_m,
         denivele_m: randoImportee.denivele_m, trace: randoImportee.trace,
-      }));
+      }).select().single());
   if (r.erreur) { erreur.textContent = `Enregistrement impossible : ${r.erreur}`; return; }
-  fenetreRando.close();
+  if (randoEnCours) { fenetreRando.close(); return; }
+  // Nouvelle rando : on reste dans la fiche pour ajouter tout de suite les photos
+  donnees.randos.push(r.data);
+  randoEnCours = r.data;
+  randoImportee = null;
+  $("v-titre-fenetre-rando").textContent = "Randonnée";
+  $("v-supprimer-rando").hidden = false;
+  afficherPhotosRando();
+  afficherMessage("Enregistré. Tu peux ajouter les photos de la rando.");
 });
 
 $("v-supprimer-rando").addEventListener("click", async () => {
@@ -2000,12 +2024,20 @@ $("v-supprimer-rando").addEventListener("click", async () => {
 
 // ---------- Photos : envoi et visionneuse ----------
 
-$("v-champ-photos").addEventListener("change", async (e) => {
+$("v-champ-photos").addEventListener("change", (e) => {
   const fichiers = [...e.target.files];
   e.target.value = "";
-  const l = lieuDe(etat.lieuId);
+  envoyerPhotos(fichiers, lieuDe(etat.lieuId), null, $("v-note-photos"));
+});
+$("v-champ-photos-rando").addEventListener("change", (e) => {
+  const fichiers = [...e.target.files];
+  e.target.value = "";
+  if (randoEnCours) envoyerPhotos(fichiers, lieuDe(randoEnCours.lieu_id), randoEnCours.id, $("v-note-photos-rando"));
+});
+
+// Réduit et envoie des photos dans un lieu (et une rando de ce lieu si randoId)
+async function envoyerPhotos(fichiers, l, randoId, note) {
   if (!fichiers.length || !l || !verifierEnLigne()) return;
-  const note = $("v-note-photos");
   let reussies = 0;
   for (const [i, fichier] of fichiers.entries()) {
     note.textContent = `Envoi ${i + 1} / ${fichiers.length}…`;
@@ -2027,7 +2059,9 @@ $("v-champ-photos").addEventListener("change", async (e) => {
       client.storage.from(SEAU).upload(cheminMini, petite.blob, options),
     ]);
     const ligne = envoi1.error || envoi2.error ? { error: envoi1.error ?? envoi2.error }
-      : await client.from("photos_lieux").insert({ lieu_id: l.id, chemin, chemin_miniature: cheminMini, largeur: grande.largeur, hauteur: grande.hauteur });
+      : await client.from("photos_lieux").insert({
+          lieu_id: l.id, randonnee_id: randoId, chemin, chemin_miniature: cheminMini, largeur: grande.largeur, hauteur: grande.hauteur,
+        });
     if (ligne.error) {
       await supprimerFichiers([chemin, cheminMini]);   // pas de fichier orphelin
       note.textContent = "";
@@ -2039,14 +2073,14 @@ $("v-champ-photos").addEventListener("change", async (e) => {
   note.textContent = "";
   if (reussies) afficherMessage(`${reussies} photo${reussies > 1 ? "s" : ""} ajoutée${reussies > 1 ? "s" : ""}.`);
   programmerChargement();
-});
+}
 
 const visionneuse = $("v-visionneuse");
 let photosVues = [];
 let rangVu = 0;
 
-function ouvrirVisionneuse(lieuId, rang) {
-  photosVues = photosDuLieu(lieuId);
+function ouvrirVisionneuse(photos, rang) {
+  photosVues = [...photos];
   rangVu = rang;
   preparerSuppression($("v-supprimer-photo"), "Supprimer");
   montrerPhoto();

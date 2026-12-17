@@ -194,6 +194,13 @@ Pour chaque choix : la raison, l'alternative écartée et la limite que ça indu
 - **« Arrivée depuis… »** d'une étape compte depuis sa base : les sorties à la journée sont ignorées.
 - **Plusieurs sorties le même jour depuis la même base = une boucle** : base → A → B → base, dans l'ordre des étapes. Dans la liste : « ↔ Boucle en voiture depuis Pianello », puis « → puis à pied »… Raison : on peut enchaîner plusieurs endroits dans la journée et rentrer le soir. Limite : il faut une date d'arrivée sur chaque sortie ; deux sorties du même jour gardent l'ordre de création (pas de réordonnancement à la main).
 
+## Voyages : photos d'une randonnée (17/12/2026)
+
+- 🥾📷 **Une photo d'un lieu peut être rattachée à une de ses randos** (`sql/12_photos_randonnees.sql`, colonne `randonnee_id`). On les ajoute depuis la fiche de la rando ; elles apparaissent aussi dans les photos du lieu, avec un petit 🥾. Raison : retrouver les photos de chaque rando. Alternative écartée : un espace de photos à part pour les randos (deux galeries pour le même lieu).
+- **La base vérifie que la rando est du même lieu que la photo.** Rando supprimée : ses photos restent dans le lieu (seul le lien vers la rando est effacé).
+- **Nouvelle rando : la fiche reste ouverte après l'enregistrement** pour ajouter tout de suite les photos (comme pour les réservations).
+- Pas de placement automatique des photos sur le tracé : l'iPhone retire la position GPS des photos à l'envoi.
+
 ## Idées pour la v2 💡
 
 - **Widget** : impossible pour une appli web (ni iPhone ni Android) ; avec l'abonnement `.ics`, le widget du Calendrier Apple afficherait nos événements. Alternative écartée : appli native (compte développeur Apple payant).

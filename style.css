@@ -611,7 +611,7 @@ dialog.feuille[open] { display: flex; }
 
 /* Photos : grille de miniatures et visionneuse */
 .grille-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.case-photo { aspect-ratio: 1; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--champ); }
+.case-photo { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--champ); }
 .case-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .visionneuse {
   width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border-radius: 0;
@@ -723,3 +723,7 @@ dialog.feuille[open] { display: flex; }
 .pastille-carte.emoji { border-color: var(--separateur); font-size: 15px; }
 .stats-rando { margin: 0 4px; font-size: 16px; font-weight: 700; }
 .stats-rando:empty { display: none; }
+.marque-rando {
+  position: absolute; right: 4px; bottom: 4px; width: 26px; height: 26px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; background: #FFFFFFE6; font-size: 14px;
+}
